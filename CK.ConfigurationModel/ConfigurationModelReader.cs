@@ -76,35 +76,72 @@ public static class ConfigurationModelReader
     /// (<see cref="ConfigurationNoDefaultsAttribute"/>) and the errors of the model's <see cref="IConfigurationModel.Validate"/>
     /// remain errors. For a configuration that tolerates its warnings (the "#Dev" environment of a party).
     /// </param>
+    /// <param name="compileView">
+    /// True to read the <see cref="ConfigurationLevel.Compile"/> view of the model: what the build sees. Only the
+    /// <see cref="ConfigurationLevel.Compile"/> properties are read (and the content of a <see cref="ConfigurationLevel.Compile"/>
+    /// property); the others keep their default, and a missing required one is not an error. A nested model is entered
+    /// for its own <see cref="ConfigurationLevel.Compile"/> properties; a list or a dictionary is read as a whole when it is
+    /// <see cref="ConfigurationLevel.Compile"/>. An unknown key is still a problem. The view is not validated
+    /// (<see cref="IConfigurationModel.Validate"/> would see the defaults of the other values): the model is validated where
+    /// it is read whole.
+    /// </param>
     /// <returns>The model, or null when an error has been collected.</returns>
     public static object? TryRead( ConfigurationModelDescription description,
                                    IReadOnlyList<ImmutableConfigurationSection?> layers,
                                    string path,
                                    UserMessageCollector collector,
                                    IEnumerable<string>? reservedKeys = null,
-                                   bool lenient = false )
+                                   bool lenient = false,
+                                   bool compileView = false )
     {
         Throw.CheckNotNullArgument( description );
         Throw.CheckNotNullArgument( layers );
         Throw.CheckNotNullArgument( collector );
         int errorCount = collector.ErrorCount;
         var reserved = reservedKeys != null ? new HashSet<string>( reservedKeys, StringComparer.OrdinalIgnoreCase ) : null;
-        var model = ReadModel( description, layers, path, new Reading( collector, lenient ), reserved );
+        var model = ReadModel( description, layers, path, new Reading( collector, lenient, compileView ), inCompile: false, reserved );
         return collector.ErrorCount == errorCount ? model : null;
+    }
+
+    /// <summary>
+    /// Reads the <see cref="ConfigurationLevel.Compile"/> view of a model from the layers of its section: what the build
+    /// sees (see the <c>compileView</c> parameter of <see cref="TryRead(ConfigurationModelDescription, IReadOnlyList{ImmutableConfigurationSection?}, string, UserMessageCollector, IEnumerable{string}?, bool, bool)"/>).
+    /// Its description is built by reflection (<see cref="ConfigurationModelDescription.Get(Type)"/>).
+    /// </summary>
+    /// <typeparam name="T">The model type.</typeparam>
+    /// <param name="layers">The section, then the sections of the levels above it, the nearest first.</param>
+    /// <param name="path">The configuration path of the model's section.</param>
+    /// <param name="collector">The collector of the messages.</param>
+    /// <param name="model">The model, or null when an error has been collected.</param>
+    /// <param name="reservedKeys">The keys of the section that are not the model's (the options of its owner): not unknown.</param>
+    /// <returns>True on success, false on error (the errors are in the collector).</returns>
+    public static bool TryReadCompileView<T>( IReadOnlyList<ImmutableConfigurationSection?> layers,
+                                              string path,
+                                              UserMessageCollector collector,
+                                              out T? model,
+                                              IEnumerable<string>? reservedKeys = null ) where T : class
+    {
+        var o = TryRead( ConfigurationModelDescription.Get( typeof( T ) ), layers, path, collector, reservedKeys, compileView: true );
+        model = (T?)o;
+        return o != null;
     }
 
     // The collector of a reading: a problem that the reader can default is a warning when the reading is lenient.
     sealed class Reading
     {
-        public Reading( UserMessageCollector collector, bool lenient )
+        public Reading( UserMessageCollector collector, bool lenient, bool compileView )
         {
             Collector = collector;
             Lenient = lenient;
+            CompileView = compileView;
         }
 
         public UserMessageCollector Collector { get; }
 
         public bool Lenient { get; }
+
+        // Only the Compile values are read, the model is not validated.
+        public bool CompileView { get; }
 
         public int ErrorCount => Collector.ErrorCount;
 
@@ -118,10 +155,12 @@ public static class ConfigurationModelReader
         }
     }
 
+    // inCompile: the model is the content of a Compile property (its properties are Compile values).
     static object? ReadModel( ConfigurationModelDescription d,
                               IReadOnlyList<ImmutableConfigurationSection?> layers,
                               string path,
                               Reading collector,
+                              bool inCompile,
                               HashSet<string>? reservedKeys = null )
     {
         int errorCount = collector.ErrorCount;
@@ -160,6 +199,18 @@ public static class ConfigurationModelReader
             }
             var nearest = Array.Find( sub, s => s != null );
             var propertyPath = nearest?.Path ?? $"{path}:{p.Name}";
+            bool isCompile = inCompile || p.Level == ConfigurationLevel.Compile;
+            // The Compile view: a value that is not Compile keeps its default; a nested model is entered for its own
+            // Compile values.
+            if( collector.CompileView && !isCompile )
+            {
+                if( p.Kind == ConfigurationPropertyKind.Model && nearest != null )
+                {
+                    var nested = ReadModel( p.Model!, sub, propertyPath, collector, inCompile: false );
+                    if( nested != null ) values.Set( i, nested );
+                }
+                continue;
+            }
             switch( p.Kind )
             {
                 case ConfigurationPropertyKind.Value:
@@ -168,7 +219,7 @@ public static class ConfigurationModelReader
                     continue;
                 case ConfigurationPropertyKind.Model:
                     if( nearest == null ) break;
-                    var m = ReadModel( p.Model!, sub, propertyPath, collector );
+                    var m = ReadModel( p.Model!, sub, propertyPath, collector, isCompile );
                     if( m != null ) values.Set( i, m );
                     continue;
                 case ConfigurationPropertyKind.List:
@@ -191,8 +242,8 @@ public static class ConfigurationModelReader
         }
         var model = d.Create( values );
         // Every model (the root, a nested one, an item of a list, an entry of a dictionary) is validated once its keys
-        // (and its own models) are read without error.
-        if( model is IConfigurationModel validated && collector.ErrorCount == errorCount )
+        // (and its own models) are read without error. A Compile view is not: its other values are their defaults.
+        if( !collector.CompileView && model is IConfigurationModel validated && collector.ErrorCount == errorCount )
         {
             validated.Validate( new ValidationContext( collector.Collector, path ) );
         }
@@ -226,7 +277,8 @@ public static class ConfigurationModelReader
         {
             if( p.Model != null )
             {
-                var m = ReadModel( p.Model, [item], item.Path, collector );
+                // In the Compile view, a list is read only when it is a Compile value: its items are.
+                var m = ReadModel( p.Model, [item], item.Path, collector, inCompile: true );
                 if( m == null ) success = false;
                 result.Add( m );
             }
@@ -264,7 +316,8 @@ public static class ConfigurationModelReader
             var nearest = Array.Find( entryLayers, s => s != null )!;
             if( p.Model != null )
             {
-                var m = ReadModel( p.Model, entryLayers, nearest.Path, collector );
+                // In the Compile view, a dictionary is read only when it is a Compile value: its entries are.
+                var m = ReadModel( p.Model, entryLayers, nearest.Path, collector, inCompile: true );
                 result.Add( new KeyValuePair<string, object?>( name, m ) );
             }
             // A value: the one of the nearest layer.

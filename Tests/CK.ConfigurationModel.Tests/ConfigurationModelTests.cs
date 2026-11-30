@@ -266,4 +266,61 @@ public class ConfigurationModelTests
         c = Collector();
         ConfigurationModelReader.TryRead( d, [null, Section( "KM", """{ "Anchors": { "A/$X": "1" } }""" )], "KM", c, lenient: true ).ShouldBeNull();
     }
+
+    [Test]
+    public void the_Compile_view_reads_the_Compile_values_only()
+    {
+        var section = Section( "B", """
+            {
+              "RequestPath": "/app",
+              "Cultures": "fr, en",
+              "Count": 12,
+              "Nested": { "Port": 8080, "Name": "N" }
+            }
+            """ );
+        // The build: the missing required Address (an Init value) is not an error, the model is not validated.
+        var c = Collector();
+        ConfigurationModelReader.TryReadCompileView<BuildModel>( [section], "B", c, out var m ).ShouldBeTrue();
+        Errors( c ).ShouldBeEmpty();
+        m.ShouldNotBeNull();
+        m.RequestPath.ShouldBe( "/app" );
+        m.Cultures.ShouldBe( ["fr", "en"] );
+        m.Address.ShouldBeNull();
+        m.Count.ShouldBe( 3, "A Run value keeps its default." );
+        m.Nested.ShouldNotBeNull().Port.ShouldBe( 8080 );
+        m.Nested.Name.ShouldBe( "default", "An Init value of a nested model keeps its default." );
+        // An unknown key is still a problem.
+        c = Collector();
+        ConfigurationModelReader.TryReadCompileView<BuildModel>( [Section( "B", """{ "Nope": 1 }""" )], "B", c, out _ ).ShouldBeFalse();
+        // The whole model: the required Address is missing.
+        c = Collector();
+        ConfigurationModelReader.TryRead<BuildModel>( [section], "B", c, out _ ).ShouldBeFalse();
+        Errors( c ).ShouldBe( ["'B:Address' is required."] );
+    }
+
+    [Test]
+    public void the_configuration_of_a_type_is_its_model_or_its_own_properties()
+    {
+        ConfigurationOwner.TryGet( typeof( OwnerWithModel ), out var model, out var own, out var error ).ShouldBeTrue( error );
+        model.ShouldBe( typeof( BuildModel ) );
+        own.ShouldBeFalse();
+
+        ConfigurationOwner.TryGet( typeof( OwnerWithProperties ), out model, out own, out error ).ShouldBeTrue( error );
+        model.ShouldBeNull();
+        own.ShouldBeTrue();
+
+        ConfigurationOwner.TryGet( typeof( RealObjectOwner ), out model, out _, out error ).ShouldBeTrue( error );
+        model.ShouldBe( typeof( PasskeyModel ) );
+
+        ConfigurationOwner.TryGet( typeof( PasskeyModel ), out model, out own, out error ).ShouldBeTrue( error );
+        model.ShouldBeNull();
+        own.ShouldBeFalse();
+
+        ConfigurationOwner.TryGet( typeof( OwnerWithBoth ), out _, out _, out error ).ShouldBeFalse();
+        error.ShouldContain( "a configurable type has one configuration, the model or its properties" );
+        ConfigurationOwner.TryGet( typeof( OwnerWithTwoModels ), out _, out _, out error ).ShouldBeFalse();
+        error.ShouldContain( "has 2 configuration model parameters ('a', 'b')" );
+        ConfigurationOwner.TryGet( typeof( OwnerWithTwoConstructors ), out _, out _, out error ).ShouldBeFalse();
+        error.ShouldContain( "has 2 public constructors" );
+    }
 }

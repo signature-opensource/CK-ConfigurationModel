@@ -29,15 +29,16 @@ public sealed class PasskeyConfiguration : IConfigurationModel
 ```
 
 - [`[ConfigurationModel]`](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.AppBuilder.Abstractions/ConfigurationModel/ConfigurationModelAttribute.cs) marks the class (it has a parameterless constructor, public
-  or not); the configurable type that owns it says so with `[Configuration<TModel>]` (CK.AppBuilder.Abstractions).
+  or not); the configurable type that owns it takes it as a parameter of its constructor (see
+  [The configuration of a type](#the-configuration-of-a-type)).
 - **The keys** are the public instance properties with a setter or an `init` accessor declared by the class: a `required`
   one is required, a nullable one is optional, an initializer is the default. A get-only property is a derived member.
 - **A property** is a basic value (string, bool, int, long, double, decimal, an enum by name, `TimeSpan`, `Guid`, `Uri`),
   a nested model, a list (an array, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `IEnumerable<T>`) of values or models,
   a dictionary by name of models or of values (`IReadOnlyDictionary<string, T>`, `IDictionary`, `Dictionary`), or an opaque
   `IConfiguration` (its consumer reads it; `[ConfigurationSchema( uri )]` names the JSON Schema that describes it).
-- **The metadata** are attributes of the properties (CK.AppBuilder.Abstractions): `[ConfigurationLevel]` (`Init` by default),
-  `[ConfigurationSecret]`, `[ConfigurationPerDeployment]`.
+- **The metadata** are attributes of the properties (CK.AppBuilder.Abstractions): the level, `[Compile]`, `[Init]` (the
+  default) or `[Run]`, then `[ConfigurationSecret]`, `[ConfigurationPerDeployment]`.
 - **A secret read before the handles are resolved** (a Builder aspect reads the configuration files) is a
   `[ConfigurationSecret]` property of type `ConfigurationSecretValue` (CK.AppBuilder.Abstractions): a value, or the name
   of the secret of its handle (`{ "$SECRET": "<Name>" }`) that its consumer resolves or projects. At run time the handles
@@ -80,9 +81,25 @@ configuration), the nearest first.
   then `Validate` of every model (the root, a nested model, an item of a list, an entry of a dictionary), once its keys
   are read without error.
 - **Fail closed:** when an error has been collected, there is no model.
+- **The Compile view** (`compileView: true`, or `ConfigurationModelReader.TryReadCompileView<T>`) is what the build sees:
+  only the `[Compile]` properties are read (and the content of a `[Compile]` property); the others keep their default, a
+  missing required one is not an error. A nested model is entered for its own `[Compile]` values; a list or a dictionary
+  is read as a whole when it is `[Compile]`. An unknown key is still a problem. The view is not validated: `Validate`
+  would see the defaults of the other values, so the model is validated where it is read whole.
 
 Outside DI (at build time, in a tool), a collector is
 `new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), culture ) )`.
+
+## The configuration of a type
+
+A configurable type has one configuration: its model or its own properties.
+[`ConfigurationOwner.TryGet`](ConfigurationOwner.cs) finds it, for the engines, the App builder and the tools alike:
+
+- **its model** is designated by its construction: the parameter of its public constructor whose type is a
+  `[ConfigurationModel]` class (at most one, and then the type has one public constructor); for a real object (built by
+  the generated code), the parameter of its `StObjConstruct` method;
+- **its own properties** are its public instance properties that carry a level (`[Compile]`, `[Init]`, `[Run]`);
+- a type that has both is an error.
 
 ## The JSON Schema
 

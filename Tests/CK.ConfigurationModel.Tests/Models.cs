@@ -70,7 +70,7 @@ public sealed class SchemeModel : IConfigurationModel
 [ConfigurationModel]
 public sealed class RootModel
 {
-    [ConfigurationLevel( ConfigurationLevel.Run )]
+    [Run]
     public int Count { get; init; } = 3;
 
     public Mode Mode { get; init; }
@@ -112,6 +112,97 @@ public sealed class UndeclaredSecretModel
 public sealed class UnsupportedModel
 {
     public System.IO.Stream? Stream { get; init; }
+}
+
+/// <summary>
+/// A model with Compile values (the build sees them only), a required Init value and a nested model.
+/// </summary>
+[ConfigurationModel]
+public sealed class BuildModel : IConfigurationModel
+{
+    [Compile]
+    public string? RequestPath { get; init; }
+
+    [Compile]
+    public IReadOnlyList<string> Cultures { get; init; } = [];
+
+    public required string Address { get; init; }
+
+    [Run]
+    public int Count { get; init; } = 3;
+
+    public NestedBuildModel? Nested { get; init; }
+
+    public void Validate( IConfigurationValidationContext context )
+    {
+        if( Address == null ) context.Error( $"'{context.Path}:Address' is null." );
+    }
+}
+
+/// <summary>
+/// A nested model with a Compile value and an Init one.
+/// </summary>
+[ConfigurationModel]
+public sealed class NestedBuildModel
+{
+    [Compile]
+    public int Port { get; init; } = 80;
+
+    public string Name { get; init; } = "default";
+}
+
+/// <summary>
+/// A configurable type whose configuration is its model, designated by its constructor.
+/// </summary>
+public sealed class OwnerWithModel
+{
+    public OwnerWithModel( BuildModel configuration, IServiceProvider services ) { }
+}
+
+/// <summary>
+/// A configurable type whose configuration is its own properties.
+/// </summary>
+public sealed class OwnerWithProperties
+{
+    [Run]
+    public int ParallelRunnerCount { get; set; } = 1;
+}
+
+/// <summary>
+/// A configurable type that has a model and its own properties: an error.
+/// </summary>
+public sealed class OwnerWithBoth
+{
+    public OwnerWithBoth( BuildModel configuration ) { }
+
+    [Run]
+    public int ParallelRunnerCount { get; set; } = 1;
+}
+
+/// <summary>
+/// A configurable type with two models: an error.
+/// </summary>
+public sealed class OwnerWithTwoModels
+{
+    public OwnerWithTwoModels( BuildModel a, PasskeyModel b ) { }
+}
+
+/// <summary>
+/// A configurable type with two public constructors, one with its model: an error.
+/// </summary>
+public sealed class OwnerWithTwoConstructors
+{
+    public OwnerWithTwoConstructors() { }
+
+    public OwnerWithTwoConstructors( BuildModel configuration ) { }
+}
+
+/// <summary>
+/// A real object: its model is a parameter of its StObjConstruct.
+/// </summary>
+public class RealObjectOwner
+{
+    void StObjConstruct( PasskeyModel configuration ) { }
 }
 
 /// <summary>
