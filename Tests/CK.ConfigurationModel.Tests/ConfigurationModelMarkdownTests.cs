@@ -63,4 +63,20 @@ public class ConfigurationModelMarkdownTests
         b.ToString().ShouldNotContain( "S3cr3t" );
         b.ToString().ShouldContain( "| Schemes | *(contains secrets)* |" );
     }
+
+    [Test]
+    public void the_Compile_view_writes_the_Compile_properties_only()
+    {
+        var d = ConfigurationModelDescription.Get( typeof( BuildModel ) );
+        var b = new StringBuilder();
+        var model = new BuildModel { Address = "x", RequestPath = "/app", Nested = new NestedBuildModel { Port = 8080 } };
+        ConfigurationModelMarkdown.AppendTable( b, d, model, ["RequestPath", "Nested"], compileView: true );
+        var text = b.ToString();
+        text.ShouldContain( "| RequestPath | `/app` |" );
+        text.ShouldContain( "| Cultures | *(empty)* *(default)* |" );
+        // A nested model with Compile values.
+        text.ShouldContain( "| Nested | " );
+        text.ShouldNotContain( "Address" );
+        text.ShouldNotContain( "Count" );
+    }
 }

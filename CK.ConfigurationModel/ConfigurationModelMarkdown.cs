@@ -24,11 +24,16 @@ public static class ConfigurationModelMarkdown
     /// <param name="description">The description of the model.</param>
     /// <param name="model">The model instance.</param>
     /// <param name="writtenKeys">The keys that the configuration writes (case insensitive). Null when unknown: no mark.</param>
+    /// <param name="compileView">
+    /// True to write the <see cref="ConfigurationLevel.Compile"/> properties only (the Compile view of a model, what the
+    /// build sees: see <see cref="ConfigurationModelReader"/>), and a nested model that has Compile properties.
+    /// </param>
     /// <returns>The builder.</returns>
     public static StringBuilder AppendTable( StringBuilder b,
                                              ConfigurationModelDescription description,
                                              object model,
-                                             IEnumerable<string>? writtenKeys )
+                                             IEnumerable<string>? writtenKeys,
+                                             bool compileView = false )
     {
         Throw.CheckNotNullArgument( b );
         Throw.CheckNotNullArgument( description );
@@ -37,6 +42,10 @@ public static class ConfigurationModelMarkdown
         b.Append( "| Key | Value |" ).AppendLine().Append( "|---|---|" ).AppendLine();
         foreach( var p in description.Properties )
         {
+            if( compileView && p.Level != ConfigurationLevel.Compile && !(p.Kind == ConfigurationPropertyKind.Model && p.Model != null && HasCompile( p.Model, [] )) )
+            {
+                continue;
+            }
             var value = model.GetType().GetProperty( p.Name )?.GetValue( model );
             b.Append( "| " ).Append( p.Name ).Append( " | " ).Append( Escape( Format( p, value ) ) );
             if( written != null && !written.Contains( p.Name ) ) b.Append( " *(default)*" );
@@ -64,6 +73,12 @@ public static class ConfigurationModelMarkdown
                 => e.Cast<object?>().Any() ? string.Join( ", ", e.Cast<object?>().Select( v => $"`{Convert.ToString( v, CultureInfo.InvariantCulture )}`" ) ) : "*(empty)*",
             _ => $"`{JsonSerializer.Serialize( value, value.GetType(), _json )}`"
         };
+    }
+
+    static bool HasCompile( ConfigurationModelDescription d, HashSet<Type> visited )
+    {
+        if( !visited.Add( d.ModelType ) ) return false;
+        return d.Properties.Any( p => p.Level == ConfigurationLevel.Compile || (p.Kind == ConfigurationPropertyKind.Model && p.Model != null && HasCompile( p.Model, visited )) );
     }
 
     static bool HasSecret( ConfigurationModelDescription d, HashSet<Type> visited )
