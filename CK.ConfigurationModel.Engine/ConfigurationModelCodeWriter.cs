@@ -17,6 +17,9 @@ namespace CK.Setup;
 /// <para>
 /// Each model is a nested static class of the host type (once per model, its nested models included), whose
 /// <c>Description</c> is the <see cref="ConfigurationModelDescription"/> that the generated code gives to the reader.
+/// Its <c>For( target )</c> is the description of the same model that sets the read values on an existing instance
+/// instead of creating one (see <see cref="TryGetDescriptionFor"/>): a configurable real object receives its start values
+/// this way.
 /// </para>
 /// </summary>
 public sealed class ConfigurationModelCodeWriter
@@ -52,6 +55,27 @@ public sealed class ConfigurationModelCodeWriter
         return true;
     }
 
+    /// <summary>
+    /// Ensures that the code of a model is generated and gets the C# expression of a description of it that sets the read
+    /// values on an existing instance (the result of <paramref name="instanceExpression"/>) instead of creating one: the
+    /// keys that are not read keep their current value (their initializer). The nested models are created as usual.
+    /// </summary>
+    /// <param name="monitor">The monitor (the errors).</param>
+    /// <param name="modelType">The model type.</param>
+    /// <param name="instanceExpression">The C# expression of the instance (its type is the model type or a specialization of it).</param>
+    /// <param name="expression">The expression of its <see cref="ConfigurationModelDescription"/>.</param>
+    /// <returns>True on success, false on error.</returns>
+    public bool TryGetDescriptionFor( IActivityMonitor monitor, Type modelType, string instanceExpression, [NotNullWhen( true )] out string? expression )
+    {
+        Throw.CheckNotNullArgument( monitor );
+        Throw.CheckNotNullArgument( modelType );
+        Throw.CheckNotNullOrWhiteSpaceArgument( instanceExpression );
+        expression = null;
+        if( !TryGetClass( monitor, modelType, out var name ) ) return false;
+        expression = $"{name}.For( {instanceExpression} )";
+        return true;
+    }
+
     bool TryGetClass( IActivityMonitor monitor, Type modelType, [NotNullWhen( true )] out string? name )
     {
         if( _classes.TryGetValue( modelType, out name ) ) return true;
@@ -80,8 +104,9 @@ public sealed class ConfigurationModelCodeWriter
         var c = _host.CreateType( $"static class {name}" );
         c.Append( "[global::System.Runtime.CompilerServices.UnsafeAccessor( global::System.Runtime.CompilerServices.UnsafeAccessorKind.Constructor )]" ).NewLine()
          .Append( "static extern " ).Append( model ).Append( " New();" ).NewLine();
+        // The values are set by Fill: on a new instance (Description) or on an existing one (For).
         var create = new StringBuilder();
-        create.Append( "static v => { var m = New(); " );
+        create.Append( "static " ).Append( model ).Append( " Fill( " ).Append( model ).Append( " m, global::CK.Core.ConfigurationModelValues v ) { " );
         var descriptions = new StringBuilder();
         for( int i = 0; i < d.Properties.Length; i++ )
         {
@@ -126,12 +151,15 @@ public sealed class ConfigurationModelCodeWriter
                         .Append( p.IsNoDefaults ? ", isNoDefaults: true" : "" ).Append( " )" );
         }
         create.Append( "return m; }" );
-        c.Append( "static global::CK.Core.ConfigurationModelDescription? _d;" ).NewLine()
+        c.Append( create.ToString() ).NewLine()
+         .Append( "static global::CK.Core.ConfigurationModelDescription? _d;" ).NewLine()
          .Append( "public static global::CK.Core.ConfigurationModelDescription Description => _d ??= new global::CK.Core.ConfigurationModelDescription( typeof( " )
          .Append( model ).Append( " ), " ).Append( Literal( d.Documentation ) ).Append( "," ).NewLine()
          .Append( "global::System.Collections.Immutable.ImmutableArray.Create<global::CK.Core.ConfigurationPropertyDescription>(" )
          .Append( descriptions.ToString() ).Append( " )," ).NewLine()
-         .Append( create.ToString() ).Append( " );" ).NewLine();
+         .Append( "static v => Fill( New(), v ) );" ).NewLine()
+         .Append( "public static global::CK.Core.ConfigurationModelDescription For( " ).Append( model ).Append( " target ) => new global::CK.Core.ConfigurationModelDescription( typeof( " )
+         .Append( model ).Append( " ), Description.Documentation, Description.Properties, v => Fill( target, v ) );" ).NewLine();
         return true;
     }
 

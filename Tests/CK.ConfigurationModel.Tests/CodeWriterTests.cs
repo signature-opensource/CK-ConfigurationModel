@@ -101,4 +101,36 @@ public class CodeWriterTests
         m.Level.ShouldBe( 3 );
         m.Extra.ShouldBe( 4 );
     }
+
+    public sealed class Holder
+    {
+        public static DerivedModel Instance { get; } = new DerivedModel { Name = "initial", Level = 1 };
+    }
+
+    [Test]
+    public void the_generated_description_For_sets_the_values_on_an_existing_instance()
+    {
+        var workspace = CodeWorkspace.Create();
+        workspace.EnsureAssemblyReference( typeof( DerivedModel ) );
+        workspace.EnsureAssemblyReference( typeof( ConfigurationModelDescription ) );
+        workspace.EnsureAssemblyReference( typeof( System.Collections.Immutable.ImmutableArray ) );
+        var host = workspace.Global.FindOrCreateNamespace( "CK._g" ).CreateType( "public static class Host" );
+        var writer = new ConfigurationModelCodeWriter( host );
+        writer.TryGetDescriptionFor( TestHelper.Monitor, typeof( DerivedModel ), "global::CK.ConfigurationModel.Tests.CodeWriterTests.Holder.Instance", out var forInstance ).ShouldBeTrue();
+        host.Append( "public static global::CK.Core.ConfigurationModelDescription ForInstance => " ).Append( forInstance! ).Append( ";" ).NewLine();
+
+        var path = Path.Combine( TestHelper.TestProjectFolder, "bin", "Generated", $"CodeWriter{Guid.NewGuid():N}.dll" );
+        Directory.CreateDirectory( Path.GetDirectoryName( path )! );
+        var r = new CK.CodeGen.CodeGenerator( CodeWorkspace.Factory ).Generate( workspace, path, skipCompilation: false, loader: Assembly.LoadFrom );
+        r.LogResult( TestHelper.Monitor );
+        r.Success.ShouldBeTrue();
+        var d = (ConfigurationModelDescription)r.Assembly!.GetType( "CK._g.Host" ).ShouldNotBeNull().GetProperty( "ForInstance" )!.GetValue( null )!;
+
+        // The read values are set on the instance, the others keep their value.
+        var c = Collector();
+        var m = ConfigurationModelReader.TryRead( d, [Section( "D", """{ "Level": 3 }""" )], "Test:D", c );
+        m.ShouldBeSameAs( Holder.Instance );
+        Holder.Instance.Level.ShouldBe( 3 );
+        Holder.Instance.Name.ShouldBe( "initial" );
+    }
 }
