@@ -15,7 +15,7 @@ namespace CK.Core;
 
 /// <summary>
 /// Builds the descriptions of the models by reflection (the tools, the App builder, the engines and the tests). The
-/// rules are the ones of <see cref="ConfigurationModelAttribute"/>; the engines generate the same descriptions as code
+/// rules are the ones of <see cref="IConfigurationModel"/>; the engines generate the same descriptions as code
 /// (CK.ConfigurationModel.Engine reads them from here).
 /// </summary>
 static class ConfigurationModelReflection
@@ -47,9 +47,9 @@ static class ConfigurationModelReflection
 
     static (ConfigurationModelDescription? D, string? Error) DoBuild( Type t, HashSet<Type> building )
     {
-        if( !t.IsClass || t.IsAbstract || t.IsGenericTypeDefinition || !t.IsDefined( typeof( ConfigurationModelAttribute ), inherit: false ) )
+        if( !IsModel( t ) || t.IsGenericTypeDefinition )
         {
-            return (null, $"The type '{t.FullName}' is not a configuration model: it must be a concrete [ConfigurationModel] class.");
+            return (null, $"The type '{t.FullName}' is not a configuration model: it must be a concrete class that implements IConfigurationModel.");
         }
         var ctor = t.GetConstructor( BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, Type.EmptyTypes );
         if( ctor == null )
@@ -70,9 +70,15 @@ static class ConfigurationModelReflection
         var nullability = new NullabilityInfoContext();
         var properties = new List<(ConfigurationPropertyDescription D, PropertyInfo P)>();
         var errors = new List<string>();
-        foreach( var p in t.GetProperties( BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly ) )
+        // The keys are the declared and the inherited properties.
+        foreach( var p in t.GetProperties( BindingFlags.Public | BindingFlags.Instance ) )
         {
             if( p.GetIndexParameters().Length > 0 || p.SetMethod == null || !p.SetMethod.IsPublic ) continue;
+            if( properties.Any( x => x.P.Name == p.Name ) )
+            {
+                errors.Add( $"The configuration model '{t.FullName}' has two properties '{p.Name}' (a property hides an inherited one): a key is declared once." );
+                continue;
+            }
             if( TryDescribe( t, p, prototype, nullability, building, out var d, out var e ) ) properties.Add( (d, p) );
             else errors.Add( e );
         }
@@ -157,7 +163,7 @@ static class ConfigurationModelReflection
         else
         {
             error = $"The property '{p.Name}' of the configuration model '{model.FullName}' has an unsupported type '{p.PropertyType}': a basic value "
-                    + "(string, bool, int, long, double, decimal, enum, TimeSpan, Guid, Uri, ConfigurationSecretValue), a [ConfigurationModel], an array or a read only list "
+                    + "(string, bool, int, long, double, decimal, enum, TimeSpan, Guid, Uri, ConfigurationSecretValue), a configuration model, an array or a read only list "
                     + "of them, a IReadOnlyDictionary<string, model or basic value>, or an IConfiguration is expected.";
             return false;
         }
@@ -196,14 +202,15 @@ static class ConfigurationModelReflection
                                                             p.IsDefined( typeof( ConfigurationSecretAttribute ), inherit: false ),
                                                             p.IsDefined( typeof( ConfigurationPerDeploymentAttribute ), inherit: false ),
                                                             p.GetCustomAttribute<ConfigurationSchemaAttribute>()?.SchemaUri,
-                                                            GetDocumentation( model.Assembly, "P:" + DocName( model ) + "." + p.Name ),
+                                                            // An inherited property is documented by its declaring type.
+                                                            GetDocumentation( p.DeclaringType!.Assembly, "P:" + DocName( p.DeclaringType ) + "." + p.Name ),
                                                             createCollection,
                                                             kind == ConfigurationPropertyKind.Value && hasDefault ? current : null,
                                                             p.IsDefined( typeof( ConfigurationNoDefaultsAttribute ), inherit: false ) );
         return true;
     }
 
-    internal static bool IsModel( Type t ) => t.IsClass && t.IsDefined( typeof( ConfigurationModelAttribute ), inherit: false );
+    internal static bool IsModel( Type t ) => ConfigurationOwner.IsModel( t );
 
     internal static bool IsBasic( Type t ) => t.IsEnum
                                               || t == typeof( string ) || t == typeof( bool ) || t == typeof( int ) || t == typeof( long )

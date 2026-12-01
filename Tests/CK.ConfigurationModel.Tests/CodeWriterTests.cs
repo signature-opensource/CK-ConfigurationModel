@@ -72,4 +72,33 @@ public class CodeWriterTests
         root3.ConnectionString!.Value.SecretName.ShouldBe( "Back:Db" );
         root3.Databases["h"].Value.ShouldBe( "x" );
     }
+
+    [Test]
+    public void the_generated_description_sets_the_inherited_properties()
+    {
+        var workspace = CodeWorkspace.Create();
+        workspace.EnsureAssemblyReference( typeof( DerivedModel ) );
+        workspace.EnsureAssemblyReference( typeof( ConfigurationModelDescription ) );
+        workspace.EnsureAssemblyReference( typeof( System.Collections.Immutable.ImmutableArray ) );
+        var host = workspace.Global.FindOrCreateNamespace( "CK._g" ).CreateType( "public static class Host" );
+        var writer = new ConfigurationModelCodeWriter( host );
+        writer.TryGetDescription( TestHelper.Monitor, typeof( DerivedModel ), out var derived ).ShouldBeTrue();
+        host.Append( "public static global::CK.Core.ConfigurationModelDescription Derived => " ).Append( derived! ).Append( ";" ).NewLine();
+
+        var path = Path.Combine( TestHelper.TestProjectFolder, "bin", "Generated", $"CodeWriter{Guid.NewGuid():N}.dll" );
+        Directory.CreateDirectory( Path.GetDirectoryName( path )! );
+        var r = new CK.CodeGen.CodeGenerator( CodeWorkspace.Factory ).Generate( workspace, path, skipCompilation: false, loader: Assembly.LoadFrom );
+        r.LogResult( TestHelper.Monitor );
+        r.Success.ShouldBeTrue();
+        var d = (ConfigurationModelDescription)r.Assembly!.GetType( "CK._g.Host" ).ShouldNotBeNull().GetProperty( "Derived" )!.GetValue( null )!;
+        d.Properties.Select( x => x.Name ).ShouldBe( ConfigurationModelDescription.Get( typeof( DerivedModel ) ).Properties.Select( x => x.Name ) );
+
+        // The setters of the base class are called on the derived model.
+        var c = Collector();
+        var m = (DerivedModel?)ConfigurationModelReader.TryRead( d, [Section( "D", """{ "Name": "n", "Level": 3, "Extra": 4 }""" )], "Test:D", c );
+        m.ShouldNotBeNull();
+        m.Name.ShouldBe( "n" );
+        m.Level.ShouldBe( 3 );
+        m.Extra.ShouldBe( 4 );
+    }
 }

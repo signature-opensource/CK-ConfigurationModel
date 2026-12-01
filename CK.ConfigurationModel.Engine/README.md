@@ -15,11 +15,12 @@ included), a nested static class of the host type:
 
 - `[UnsafeAccessor( Constructor )]` on the parameterless constructor of the model: the initializers run, the `required`
   members are not checked (the reader checks them before the creation, and fails closed);
-- `[UnsafeAccessor( Method, Name = "set_X" )]` on the setter of each key (an `init` accessor included): only the read
-  keys are set, the others keep their initializer;
+- `[UnsafeAccessor( Method, Name = "set_X" )]` on the setter of each key (an `init` accessor included), on the class that
+  declares it (a key inherited from a base class included): only the read keys are set, the others keep their initializer;
 - its `Description`: the `ConfigurationModelDescription` built from the description that reflection gives at engine time
   (`ConfigurationModelDescription.TryGet`), the collections created by generated code.
 
-The model and the types of its properties must be public (the generated code names them). The errors (not a model, an
+The model, its base classes that declare a key and the types of its properties must be public (the generated code names
+them). The errors (not a model, an
 unsupported property type, a hidden type) are logged and `TryGetDescription` returns false. The code is checked under
 Native AOT: no reflection, no warning.

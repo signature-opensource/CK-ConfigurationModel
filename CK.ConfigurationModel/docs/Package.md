@@ -1,4 +1,4 @@
-The configuration models: a `[ConfigurationModel]` class is the model of a configuration section, read key by key along
+The configuration models: a class that implements `IConfigurationModel` is the model of a configuration section, read key by key along
 the levels of the configuration and written as a JSON Schema.
 
 Its properties are the keys; its description is built by reflection for the tools (`ConfigurationModelDescription.TryGet`)

@@ -220,9 +220,9 @@ public class ConfigurationModelTests
         d.ShouldBeSameAs( ConfigurationModelDescription.Get( typeof( PasskeyModel ) ) );
         error.ShouldBeNull();
 
-        ConfigurationModelDescription.TryGet( typeof( ConfigurationModelTests ), out d, out error ).ShouldBeFalse();
+        ConfigurationModelDescription.TryGet( typeof( NotAModel ), out d, out error ).ShouldBeFalse();
         d.ShouldBeNull();
-        error.ShouldContain( "must be a concrete [ConfigurationModel] class" );
+        error.ShouldContain( "must be a concrete class that implements IConfigurationModel" );
 
         ConfigurationModelDescription.TryGet( typeof( UnsupportedModel ), out d, out error ).ShouldBeFalse();
         error.ShouldContain( "'Stream'" );
@@ -309,12 +309,18 @@ public class ConfigurationModelTests
         model.ShouldBeNull();
         own.ShouldBeTrue();
 
-        ConfigurationOwner.TryGet( typeof( RealObjectOwner ), out model, out _, out error ).ShouldBeTrue( error );
-        model.ShouldBe( typeof( PasskeyModel ) );
-
+        // A model is its own model.
         ConfigurationOwner.TryGet( typeof( PasskeyModel ), out model, out own, out error ).ShouldBeTrue( error );
-        model.ShouldBeNull();
+        model.ShouldBe( typeof( PasskeyModel ) );
         own.ShouldBeFalse();
+        ConfigurationOwner.TryGet( typeof( BuildModel ), out model, out own, out error ).ShouldBeTrue( error );
+        model.ShouldBe( typeof( BuildModel ), "Its [Compile] properties are the ones of a model." );
+        own.ShouldBeFalse();
+
+        // A model is a concrete class that implements IConfigurationModel.
+        ConfigurationOwner.IsModel( typeof( BaseModel ) ).ShouldBeTrue();
+        ConfigurationOwner.IsModel( typeof( IConfigurationModel ) ).ShouldBeFalse();
+        ConfigurationOwner.IsModel( typeof( NotAModel ) ).ShouldBeFalse();
 
         ConfigurationOwner.TryGet( typeof( OwnerWithBoth ), out _, out _, out error ).ShouldBeFalse();
         error.ShouldContain( "a configurable type has one configuration, the model or its properties" );
@@ -322,5 +328,42 @@ public class ConfigurationModelTests
         error.ShouldContain( "has 2 configuration model parameters ('a', 'b')" );
         ConfigurationOwner.TryGet( typeof( OwnerWithTwoConstructors ), out _, out _, out error ).ShouldBeFalse();
         error.ShouldContain( "has 2 public constructors" );
+    }
+
+    [Test]
+    public void a_real_object_is_configurable_only_as_its_own_model()
+    {
+        ConfigurationOwner.TryGet( typeof( RealObjectModel ), out var model, out var own, out var error ).ShouldBeTrue( error );
+        model.ShouldBe( typeof( RealObjectModel ) );
+        own.ShouldBeFalse();
+
+        ConfigurationOwner.TryGet( typeof( RealObjectWithModel ), out model, out _, out error ).ShouldBeFalse();
+        model.ShouldBeNull();
+        error.ShouldContain( "a real object is configurable only as its own model" );
+
+        ConfigurationOwner.TryGet( typeof( RealObjectWithProperties ), out model, out own, out error ).ShouldBeFalse();
+        model.ShouldBeNull();
+        own.ShouldBeFalse();
+        error.ShouldContain( "a real object is configurable only as its own model" );
+    }
+
+    [Test]
+    public void a_model_has_the_properties_of_its_base_and_its_Validate_calls_the_base_one()
+    {
+        var d = ConfigurationModelDescription.Get( typeof( DerivedModel ) );
+        d.Properties.Select( p => p.Name ).ShouldBe( ["Extra", "Name", "Level"], ignoreOrder: true );
+        d.Find( "Level" )!.Level.ShouldBe( ConfigurationLevel.Compile );
+        d.Find( "Name" )!.Documentation.ShouldBe( "Gets the name." );
+
+        var c = Collector();
+        ConfigurationModelReader.TryRead<DerivedModel>( [Section( "D", """{ "Name": "n", "Level": 3, "Extra": 4 }""" )], "D", c, out var m ).ShouldBeTrue();
+        m.ShouldNotBeNull().Name.ShouldBe( "n" );
+        m.Level.ShouldBe( 3 );
+        m.Extra.ShouldBe( 4 );
+
+        // The base validation and the derived one.
+        c = Collector();
+        ConfigurationModelReader.TryRead<DerivedModel>( [Section( "D", """{ "Name": "", "Extra": -1 }""" )], "D", c, out _ ).ShouldBeFalse();
+        Errors( c ).ShouldBe( ["'D:Name' is empty.", "'D:Extra' is negative."] );
     }
 }

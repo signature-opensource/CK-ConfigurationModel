@@ -6,7 +6,7 @@ using System.Linq;
 namespace CK.Core;
 
 /// <summary>
-/// Reads a configuration model (see <see cref="ConfigurationModelAttribute"/>) from the layers of its section: the section
+/// Reads a configuration model (see <see cref="IConfigurationModel"/>) from the layers of its section: the section
 /// itself, then the sections of the levels above it that hold defaults (the <c>"Defaults"</c> of the AppIdentity
 /// configuration), the nearest first.
 /// <list type="bullet">

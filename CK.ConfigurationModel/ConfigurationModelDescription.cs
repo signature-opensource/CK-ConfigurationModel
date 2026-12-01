@@ -40,7 +40,7 @@ public enum ConfigurationPropertyKind
 }
 
 /// <summary>
-/// The description of a configuration model (see <see cref="ConfigurationModelAttribute"/>).
+/// The description of a configuration model (see <see cref="IConfigurationModel"/>).
 /// <para>
 /// The tools, the App builder and the engines get it by reflection: <see cref="TryGet"/>. At run time, the code that an
 /// engine generates builds it (with this constructor) and creates the model without reflection (an
@@ -104,7 +104,7 @@ public sealed class ConfigurationModelDescription
 
     /// <summary>
     /// Gets the description of a model type, built by reflection (once per type), or the error that says why the type
-    /// is not a configuration model (it is not a <c>[ConfigurationModel]</c>, a property type is not supported, it has
+    /// is not a configuration model (it is not a concrete class that implements <see cref="IConfigurationModel"/>, a property type is not supported, it has
     /// no parameterless constructor).
     /// <para>
     /// For the tools, the App builder, the engines and the tests: the models that an App reads at run time are described

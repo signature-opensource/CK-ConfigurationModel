@@ -13,7 +13,7 @@ namespace CK.Setup;
 /// Generates, in the code of an engine, the description of configuration models and their creation without reflection:
 /// an <c>[UnsafeAccessor]</c> calls the parameterless constructor of the model (the <c>required</c> members are checked
 /// by the reader, not by the run time) and the <c>init</c> setters of the read properties (the others keep their
-/// initializer).
+/// initializer), on the class that declares them (a property inherited from a base class included).
 /// <para>
 /// Each model is a nested static class of the host type (once per model, its nested models included), whose
 /// <c>Description</c> is the <see cref="ConfigurationModelDescription"/> that the generated code gives to the reader.
@@ -60,18 +60,23 @@ public sealed class ConfigurationModelCodeWriter
             monitor.Error( error );
             return false;
         }
-        // The generated code names the model and the types of its properties.
-        var hidden = d.Properties.Select( p => p.ValueType ).Append( modelType ).FirstOrDefault( t => t != null && !t.IsVisible );
+        // The keys, declared or inherited: the setter of an inherited property is accessed on its declaring type.
+        var allProperties = modelType.GetProperties( BindingFlags.Public | BindingFlags.Instance );
+        var props = d.Properties.Select( p => allProperties.First( x => x.Name == p.Name && x.SetMethod != null && x.SetMethod.IsPublic ) ).ToArray();
+        // The generated code names the model, its base classes that declare a key and the types of its properties.
+        var hidden = d.Properties.Select( p => p.ValueType )
+                                 .Append( modelType )
+                                 .Concat( props.Select( p => p.DeclaringType ) )
+                                 .FirstOrDefault( t => t != null && !t.IsVisible );
         if( hidden != null )
         {
-            monitor.Error( $"The configuration model '{modelType:N}' must be public, as the types of its properties ('{hidden:N}' is not)." );
+            monitor.Error( $"The configuration model '{modelType:N}' must be public, as its base classes that declare a property and the types of its properties ('{hidden:N}' is not)." );
             return false;
         }
         name = "CKConfigurationModel" + _classes.Count;
         // Registered before its nested models: a model that contains itself refers to its own class.
         _classes.Add( modelType, name );
         var model = modelType.ToGlobalTypeName();
-        var props = modelType.GetProperties( BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly );
         var c = _host.CreateType( $"static class {name}" );
         c.Append( "[global::System.Runtime.CompilerServices.UnsafeAccessor( global::System.Runtime.CompilerServices.UnsafeAccessorKind.Constructor )]" ).NewLine()
          .Append( "static extern " ).Append( model ).Append( " New();" ).NewLine();
@@ -81,10 +86,10 @@ public sealed class ConfigurationModelCodeWriter
         for( int i = 0; i < d.Properties.Length; i++ )
         {
             var p = d.Properties[i];
-            var propertyType = props.Single( x => x.Name == p.Name ).PropertyType.ToGlobalTypeName();
+            var propertyType = props[i].PropertyType.ToGlobalTypeName();
             c.Append( "[global::System.Runtime.CompilerServices.UnsafeAccessor( global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = \"set_" )
              .Append( p.Name ).Append( "\" )]" ).NewLine()
-             .Append( "static extern void Set" ).Append( i.ToString() ).Append( "( " ).Append( model ).Append( " m, " ).Append( propertyType ).Append( " value );" ).NewLine();
+             .Append( "static extern void Set" ).Append( i.ToString() ).Append( "( " ).Append( props[i].DeclaringType!.ToGlobalTypeName() ).Append( " m, " ).Append( propertyType ).Append( " value );" ).NewLine();
             create.Append( "if( v.Has( " ).Append( i ).Append( " ) ) Set" ).Append( i ).Append( "( m, (" ).Append( propertyType ).Append( ")v[" ).Append( i ).Append( "]! ); " );
             string nested = "null";
             string createCollection = "null";

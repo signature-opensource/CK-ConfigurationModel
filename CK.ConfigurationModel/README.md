@@ -8,7 +8,6 @@ validated for its owner, and described for the tools (the App builder, the confi
 ## A model
 
 ```csharp
-[ConfigurationModel]
 public sealed class PasskeyConfiguration : IConfigurationModel
 {
     /// <summary>Gets the relying party identifier: a domain name.</summary>
@@ -28,24 +27,26 @@ public sealed class PasskeyConfiguration : IConfigurationModel
 }
 ```
 
-- [`[ConfigurationModel]`](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.AppBuilder.Abstractions/ConfigurationModel/ConfigurationModelAttribute.cs) marks the class (it has a parameterless constructor, public
-  or not); the configurable type that owns it takes it as a parameter of its constructor (see
-  [The configuration of a type](#the-configuration-of-a-type)).
-- **The keys** are the public instance properties with a setter or an `init` accessor declared by the class: a `required`
-  one is required, a nullable one is optional, an initializer is the default. A get-only property is a derived member.
+- [`IConfigurationModel`](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.Abstractions/ConfigurationModel/IConfigurationModel.cs)
+  marks the class: a model is a concrete class that implements it (`ConfigurationOwner.IsModel`), with a parameterless
+  constructor (public or not). The configurable type that owns it takes it as a parameter of its constructor, or is the
+  model itself (see [The configuration of a type](#the-configuration-of-a-type)).
+- **The keys** are the public instance properties with a setter or an `init` accessor, declared by the class or inherited
+  from its base classes: a `required` one is required, a nullable one is optional, an initializer is the default. A
+  get-only property is a derived member.
 - **A property** is a basic value (string, bool, int, long, double, decimal, an enum by name, `TimeSpan`, `Guid`, `Uri`),
   a nested model, a list (an array, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `IEnumerable<T>`) of values or models,
   a dictionary by name of models or of values (`IReadOnlyDictionary<string, T>`, `IDictionary`, `Dictionary`), or an opaque
   `IConfiguration` (its consumer reads it; `[ConfigurationSchema( uri )]` names the JSON Schema that describes it).
-- **The metadata** are attributes of the properties (CK.AppBuilder.Abstractions): the level, `[Compile]`, `[Init]` (the
+- **The metadata** are attributes of the properties (CK.Abstractions): the level, `[Compile]`, `[Init]` (the
   default) or `[Run]`, then `[ConfigurationSecret]`, `[ConfigurationPerDeployment]`.
 - **A secret read before the handles are resolved** (a Builder aspect reads the configuration files) is a
-  `[ConfigurationSecret]` property of type `ConfigurationSecretValue` (CK.AppBuilder.Abstractions): a value, or the name
+  `[ConfigurationSecret]` property of type `ConfigurationSecretValue` (CK.Abstractions): a value, or the name
   of the secret of its handle (`{ "$SECRET": "<Name>" }`) that its consumer resolves or projects. At run time the handles
   are resolved: a secret is a `string`.
-- [`IConfigurationModel`](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.AppBuilder.Abstractions/ConfigurationModel/IConfigurationModel.cs)
-  (optional): `Validate( IConfigurationValidationContext )` (the `Path` of the section, `Error`, `Warn`) checks what the
-  types can't say. It has no service: it runs wherever the model is read.
+- `IConfigurationModel.Validate( IConfigurationValidationContext )` (optional: it does nothing by default; the `Path` of
+  the section, `Error`, `Warn`) checks what the types can't say. It has no service: it runs wherever the model is read. A
+  model that can be specialized declares it `public virtual`, and an override calls the base one.
 
 ## The description
 
@@ -54,13 +55,14 @@ required, nullable, default value, metadata and the summary of their Xml documen
 
 - **By reflection**, for the tools, the App builder, the engines and the tests:
   [`ConfigurationModelDescription.TryGet( Type )`](ConfigurationModelDescription.cs) builds it once per type, or says why
-  the type is not a model (not a `[ConfigurationModel]`, an unsupported property type, no parameterless constructor).
+  the type is not a model (not a concrete class that implements `IConfigurationModel`, an unsupported property type, no
+  parameterless constructor, a property that hides an inherited one).
   The documentation comes from the Xml documentation file next to the model's assembly, when there is one (the packages
   have it; a local Debug build doesn't).
 - **As code**, at run time: the engine that creates a modeled object generates its description and its creation with
   [CK.ConfigurationModel.Engine](../CK.ConfigurationModel.Engine/README.md). The model is created without reflection: an
-  `[UnsafeAccessor]` calls its constructor and the `init` setters of the read properties (the others keep their
-  initializer). The `required` members are checked by the reader, never by a constructor.
+  `[UnsafeAccessor]` calls its constructor and the `init` setters of the read properties, on the class that declares them
+  (the others keep their initializer). The `required` members are checked by the reader, never by a constructor.
 
 A project that declares a model needs nothing but this package (no analyzer, no `partial`).
 
@@ -95,11 +97,14 @@ Outside DI (at build time, in a tool), a collector is
 A configurable type has one configuration: its model or its own properties.
 [`ConfigurationOwner.TryGet`](ConfigurationOwner.cs) finds it, for the engines, the App builder and the tools alike:
 
-- **its model** is designated by its construction: the parameter of its public constructor whose type is a
-  `[ConfigurationModel]` class (at most one, and then the type has one public constructor); for a real object (built by
-  the generated code), the parameter of its `StObjConstruct` method;
+- **a model is its own model:** a type that is a configuration model is configured by its own properties (the keys of
+  its section);
+- **its model** is designated by its construction: the parameter of its public constructor whose type is a configuration
+  model (at most one, and then the type has one public constructor);
 - **its own properties** are its public instance properties that carry a level (`[Compile]`, `[Init]`, `[Run]`);
-- a type that has both is an error.
+- a type that has both is an error;
+- **a real object** (`IRealObject`) is configurable only as its own model: a real object that is not a model and has a
+  model parameter or its own decorated properties is an error.
 
 ## The JSON Schema
 

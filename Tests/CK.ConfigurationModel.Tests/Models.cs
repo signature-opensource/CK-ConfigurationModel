@@ -8,7 +8,6 @@ namespace CK.ConfigurationModel.Tests;
 /// <summary>
 /// The passkeys of a party (the shape of the Passkey option).
 /// </summary>
-[ConfigurationModel]
 public sealed class PasskeyModel : IConfigurationModel
 {
     /// <summary>
@@ -48,7 +47,6 @@ public enum Mode
 /// <summary>
 /// A scheme of a provider.
 /// </summary>
-[ConfigurationModel]
 public sealed class SchemeModel : IConfigurationModel
 {
     public required Uri Authority { get; init; }
@@ -67,8 +65,7 @@ public sealed class SchemeModel : IConfigurationModel
 /// <summary>
 /// The root model of the tests.
 /// </summary>
-[ConfigurationModel]
-public sealed class RootModel
+public sealed class RootModel : IConfigurationModel
 {
     [Run]
     public int Count { get; init; } = 3;
@@ -99,8 +96,7 @@ public sealed class RootModel
 /// <summary>
 /// A ConfigurationSecretValue that is not a [ConfigurationSecret].
 /// </summary>
-[ConfigurationModel]
-public sealed class UndeclaredSecretModel
+public sealed class UndeclaredSecretModel : IConfigurationModel
 {
     public ConfigurationSecretValue? ConnectionString { get; init; }
 }
@@ -108,8 +104,7 @@ public sealed class UndeclaredSecretModel
 /// <summary>
 /// A property type that is not supported.
 /// </summary>
-[ConfigurationModel]
-public sealed class UnsupportedModel
+public sealed class UnsupportedModel : IConfigurationModel
 {
     public System.IO.Stream? Stream { get; init; }
 }
@@ -117,7 +112,6 @@ public sealed class UnsupportedModel
 /// <summary>
 /// A model with Compile values (the build sees them only), a required Init value and a nested model.
 /// </summary>
-[ConfigurationModel]
 public sealed class BuildModel : IConfigurationModel
 {
     [Compile]
@@ -142,8 +136,7 @@ public sealed class BuildModel : IConfigurationModel
 /// <summary>
 /// A nested model with a Compile value and an Init one.
 /// </summary>
-[ConfigurationModel]
-public sealed class NestedBuildModel
+public sealed class NestedBuildModel : IConfigurationModel
 {
     [Compile]
     public int Port { get; init; } = 80;
@@ -198,18 +191,76 @@ public sealed class OwnerWithTwoConstructors
 }
 
 /// <summary>
-/// A real object: its model is a parameter of its StObjConstruct.
+/// A real object that is its own model.
 /// </summary>
-public class RealObjectOwner
+public class RealObjectModel : IRealObject, IConfigurationModel
 {
-    void StObjConstruct( PasskeyModel configuration ) { }
+    [Compile]
+    public string Server { get; init; } = "localhost";
+}
+
+/// <summary>
+/// A real object that is not a model and takes a model: an error.
+/// </summary>
+public class RealObjectWithModel : IRealObject
+{
+    public RealObjectWithModel( BuildModel configuration ) { }
+}
+
+/// <summary>
+/// A real object that is not a model and has its own configuration properties: an error.
+/// </summary>
+public class RealObjectWithProperties : IRealObject
+{
+    [Run]
+    public int Count { get; set; }
+}
+
+/// <summary>
+/// A class that is not a model: it doesn't implement IConfigurationModel.
+/// </summary>
+public sealed class NotAModel
+{
+    public string? Name { get; init; }
+}
+
+/// <summary>
+/// A model that can be specialized: its Validate is virtual.
+/// </summary>
+public class BaseModel : IConfigurationModel
+{
+    /// <summary>
+    /// Gets the name.
+    /// </summary>
+    public string Name { get; init; } = "base";
+
+    [Compile]
+    public int Level { get; init; } = 1;
+
+    public virtual void Validate( IConfigurationValidationContext context )
+    {
+        if( Name.Length == 0 ) context.Error( $"'{context.Path}:Name' is empty." );
+    }
+}
+
+/// <summary>
+/// A specialized model: it has the properties of its base, its Validate calls the base one.
+/// </summary>
+public sealed class DerivedModel : BaseModel
+{
+    public int Extra { get; init; } = 2;
+
+    public override void Validate( IConfigurationValidationContext context )
+    {
+        base.Validate( context );
+        if( Extra < 0 ) context.Error( $"'{context.Path}:Extra' is negative." );
+    }
 }
 
 /// <summary>
 /// A security setting read on the party only (<see cref="ConfigurationNoDefaultsAttribute"/>) next to a regular one.
 /// </summary>
-[ConfigurationModel]
-public sealed class AnchorsModel
+public sealed class AnchorsModel : IConfigurationModel
 {
     [ConfigurationNoDefaults]
     public IReadOnlyDictionary<string, string>? Anchors { get; init; }
