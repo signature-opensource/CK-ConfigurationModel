@@ -116,7 +116,9 @@ for the App builder (it declares them: a `"$LOCK"` can restrict them) and for th
 - **a basic value:** a number, a boolean, a string, an enum, a `TimeSpan` or a `Guid`
   (`ConfigurationRunValue.IsRunValueType`). `[Run]` on a nested model, a list, a dictionary, a secret or a nullable
   value type is an error;
-- **a public `set`** (not an `init`): its value changes after the construction;
+- **a public `set`** (not an `init`): its value changes after the construction. The setter may validate (it handles a
+  change while the application runs too): a setter that throws is an error of the reading (`Invalid configuration of
+  'path': message`), a model's `Validate` is for the rules between its values;
 - **a fixed path** (`ConfigurationRunValue.Path`, relative to the section of the model: `"Options:Delay"`): a nested
   model is entered for its own run values, a model in a list or in a dictionary can't have one.
 

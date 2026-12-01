@@ -240,7 +240,19 @@ public static class ConfigurationModelReader
             // No layer has the key.
             if( p.IsRequired ) collector.Error( $"'{propertyPath}' is required." );
         }
-        var model = d.Create( values );
+        object model;
+        try
+        {
+            model = d.Create( values );
+        }
+        catch( Exception ex )
+        {
+            // A setter that rejects its value: the setter of a [Run] property validates (the same code handles a change
+            // while the application runs).
+            var inner = ex is System.Reflection.TargetInvocationException { InnerException: { } i } ? i : ex;
+            collector.Error( $"Invalid configuration of '{path}': {inner.Message}" );
+            return null;
+        }
         // Every model (the root, a nested one, an item of a list, an entry of a dictionary) is validated once its keys
         // (and its own models) are read without error. A Compile view is not: its other values are their defaults.
         if( !collector.CompileView && model is IConfigurationModel validated && collector.ErrorCount == errorCount )

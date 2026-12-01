@@ -321,3 +321,23 @@ public sealed class RunInListModel : IConfigurationModel
 {
     public IReadOnlyList<RunOptionsModel> Items { get; init; } = [];
 }
+
+/// <summary>
+/// A run value whose setter validates: the same code handles the configured value and a change while the application
+/// runs.
+/// </summary>
+public sealed class ValidatingSetterModel : IConfigurationModel
+{
+    int _count = 1;
+
+    [Run]
+    public int Count
+    {
+        get => _count;
+        set
+        {
+            if( value < 1 ) throw new ArgumentOutOfRangeException( nameof( value ), "Count must be positive." );
+            _count = value;
+        }
+    }
+}

@@ -366,6 +366,18 @@ public class ConfigurationModelTests
     }
 
     [Test]
+    public void a_setter_that_rejects_its_value_is_an_error_of_the_reading()
+    {
+        var c = Collector();
+        ConfigurationModelReader.TryRead<ValidatingSetterModel>( [Section( "V", """{ "Count": 3 }""" )], "V", c, out var model ).ShouldBeTrue();
+        model.ShouldNotBeNull().Count.ShouldBe( 3 );
+
+        ConfigurationModelReader.TryRead<ValidatingSetterModel>( [Section( "V", """{ "Count": 0 }""" )], "V", c, out model ).ShouldBeFalse();
+        model.ShouldBeNull();
+        Errors( c ).ShouldHaveSingleItem().ShouldStartWith( "Invalid configuration of 'V': Count must be positive." );
+    }
+
+    [Test]
     public void a_real_object_is_configurable_only_as_its_own_model()
     {
         ConfigurationOwner.TryGet( typeof( RealObjectModel ), out var model, out var error ).ShouldBeTrue( error );
