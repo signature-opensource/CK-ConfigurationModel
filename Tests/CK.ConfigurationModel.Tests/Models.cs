@@ -123,7 +123,7 @@ public sealed class BuildModel : IConfigurationModel
     public required string Address { get; init; }
 
     [Run]
-    public int Count { get; init; } = 3;
+    public int Count { get; set; } = 3;
 
     public NestedBuildModel? Nested { get; init; }
 
@@ -266,4 +266,58 @@ public sealed class AnchorsModel : IConfigurationModel
     public IReadOnlyDictionary<string, string>? Anchors { get; init; }
 
     public int Days { get; init; } = 30;
+}
+
+/// <summary>
+/// A model with run values: its own, and the ones of a nested model.
+/// </summary>
+public sealed class RunModel : IConfigurationModel
+{
+    [Run]
+    public int RunnerCount { get; set; } = 1;
+
+    public string Name { get; init; } = "default";
+
+    public RunOptionsModel Options { get; init; } = new RunOptionsModel();
+}
+
+public sealed class RunOptionsModel : IConfigurationModel
+{
+    [Run]
+    public TimeSpan Delay { get; set; }
+
+    [Run]
+    public string? Label { get; set; }
+
+    [Compile]
+    public int Port { get; init; } = 80;
+}
+
+/// <summary>
+/// Invalid run values: not a basic value, an init setter, a nullable value type, a secret.
+/// </summary>
+public sealed class BadRunModel : IConfigurationModel
+{
+    [Run]
+    public RunOptionsModel Nested { get; set; } = new RunOptionsModel();
+
+    [Run]
+    public int InitOnly { get; init; }
+
+    [Run]
+    public int? Nullable { get; set; }
+
+    [Run]
+    public ConfigurationSecretValue? Secret { get; set; }
+
+    [Run]
+    public IReadOnlyList<string> List { get; set; } = [];
+}
+
+/// <summary>
+/// A run value in a list of models: its path is not fixed.
+/// </summary>
+public sealed class RunInListModel : IConfigurationModel
+{
+    public IReadOnlyList<RunOptionsModel> Items { get; init; } = [];
 }

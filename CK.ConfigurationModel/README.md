@@ -106,6 +106,20 @@ A configurable type has one configuration: a model.
 - **a real object** (`IRealObject`) is configurable only as its own model: a real object that is not a model and has a
   model parameter is an error.
 
+## The run values
+
+A `[Run]` property is a value that its code can change while the application runs.
+[`ConfigurationRunValue.TryCollect`](ConfigurationRunValue.cs) finds the run values of a model and checks their rules,
+for the App builder (it declares them: a `"$LOCK"` can restrict them) and for the engine of the dynamic configuration
+(it generates their accessors):
+
+- **a basic value:** a number, a boolean, a string, an enum, a `TimeSpan` or a `Guid`
+  (`ConfigurationRunValue.IsRunValueType`). `[Run]` on a nested model, a list, a dictionary, a secret or a nullable
+  value type is an error;
+- **a public `set`** (not an `init`): its value changes after the construction;
+- **a fixed path** (`ConfigurationRunValue.Path`, relative to the section of the model: `"Options:Delay"`): a nested
+  model is entered for its own run values, a model in a list or in a dictionary can't have one.
+
 ## The JSON Schema
 
 [`ConfigurationModelSchema.ToJsonSchema`](ConfigurationModelSchema.cs) writes a description as a JSON Schema (2020-12):

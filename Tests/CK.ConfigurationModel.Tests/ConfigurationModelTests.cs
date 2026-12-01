@@ -335,6 +335,37 @@ public class ConfigurationModelTests
     }
 
     [Test]
+    public void the_run_values_of_a_model_are_its_Run_properties_and_the_ones_of_its_nested_models()
+    {
+        ConfigurationRunValue.TryCollect( ConfigurationModelDescription.Get( typeof( RunModel ) ), out var values, out var error ).ShouldBeTrue( error );
+        values.Select( v => v.Path ).ShouldBe( ["RunnerCount", "Options:Delay", "Options:Label"] );
+        values[1].Names.ShouldBe( ["Options", "Delay"] );
+        values[1].ValueType.ShouldBe( typeof( TimeSpan ) );
+        values[2].ValueType.ShouldBe( typeof( string ) );
+
+        // A model without run value.
+        ConfigurationRunValue.TryCollect( ConfigurationModelDescription.Get( typeof( PasskeyModel ) ), out values, out error ).ShouldBeTrue( error );
+        values.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void a_run_value_is_a_basic_value_with_a_setter_at_a_fixed_path()
+    {
+        ConfigurationRunValue.TryCollect( ConfigurationModelDescription.Get( typeof( BadRunModel ) ), out var values, out var error ).ShouldBeFalse();
+        values.ShouldBeEmpty();
+        var errors = error.ShouldNotBeNull().Split( Environment.NewLine );
+        errors.Length.ShouldBe( 5 );
+        errors.ShouldContain( e => e.Contains( "BadRunModel.Nested' must be a basic value" ) );
+        errors.ShouldContain( e => e.Contains( "BadRunModel.InitOnly' must have a public getter and a public setter (set, not init)" ) );
+        errors.ShouldContain( e => e.Contains( "BadRunModel.Nullable' must be a basic value" ) );
+        errors.ShouldContain( e => e.Contains( "BadRunModel.Secret' must be a basic value" ) );
+        errors.ShouldContain( e => e.Contains( "BadRunModel.List' must be a basic value" ) );
+
+        ConfigurationRunValue.TryCollect( ConfigurationModelDescription.Get( typeof( RunInListModel ) ), out _, out error ).ShouldBeFalse();
+        error.ShouldContain( "RunOptionsModel.Delay' is in a list or in a dictionary ('Items'): a run value has a fixed path." );
+    }
+
+    [Test]
     public void a_real_object_is_configurable_only_as_its_own_model()
     {
         ConfigurationOwner.TryGet( typeof( RealObjectModel ), out var model, out var error ).ShouldBeTrue( error );
