@@ -124,8 +124,9 @@ public class ConfigurationModelTests
         ConfigurationModelReader.TryRead<RootModel>( Section( "Root", """{ "ConnectionString": { "$SECRET": "not a name" } }""" ), "Root", c, out _ ).ShouldBeFalse();
         Errors( c ).ShouldBe( ["""'Test:Root:ConnectionString' must be a value (a value or a secret handle { "$SECRET": "<Name>" }), not a section."""] );
 
-        ConfigurationModelDescription.TryGet( typeof( UndeclaredSecretModel ), out _, out var error ).ShouldBeFalse();
-        error.ShouldContain( "it must be a [ConfigurationSecret]" );
+        // A ConfigurationSecretValue is a secret without an attribute: its type says it.
+        ConfigurationModelDescription.Get( typeof( UndeclaredSecretModel ) ).Find( "ConnectionString" )!.IsSecret.ShouldBeTrue();
+        ConfigurationModelDescription.Get( typeof( RootModel ) ).Find( "PublicUrl" )!.IsSecret.ShouldBeFalse();
         var schema = ConfigurationModelSchema.ToJsonSchema( ConfigurationModelDescription.Get( typeof( RootModel ) ) );
         schema["properties"]!["ConnectionString"]!["type"]!.GetValue<string>().ShouldBe( "string" );
         schema["properties"]!["ConnectionString"]!["x-ck-secret"]!.GetValue<bool>().ShouldBeTrue();
@@ -299,52 +300,53 @@ public class ConfigurationModelTests
     }
 
     [Test]
-    public void the_configuration_of_a_type_is_its_model_or_its_own_properties()
+    public void the_configuration_of_a_type_is_a_model()
     {
-        ConfigurationOwner.TryGet( typeof( OwnerWithModel ), out var model, out var own, out var error ).ShouldBeTrue( error );
+        ConfigurationOwner.TryGet( typeof( OwnerWithModel ), out var model, out var error ).ShouldBeTrue( error );
         model.ShouldBe( typeof( BuildModel ) );
-        own.ShouldBeFalse();
-
-        ConfigurationOwner.TryGet( typeof( OwnerWithProperties ), out model, out own, out error ).ShouldBeTrue( error );
-        model.ShouldBeNull();
-        own.ShouldBeTrue();
 
         // A model is its own model.
-        ConfigurationOwner.TryGet( typeof( PasskeyModel ), out model, out own, out error ).ShouldBeTrue( error );
+        ConfigurationOwner.TryGet( typeof( PasskeyModel ), out model, out error ).ShouldBeTrue( error );
         model.ShouldBe( typeof( PasskeyModel ) );
-        own.ShouldBeFalse();
-        ConfigurationOwner.TryGet( typeof( BuildModel ), out model, out own, out error ).ShouldBeTrue( error );
+        ConfigurationOwner.TryGet( typeof( BuildModel ), out model, out error ).ShouldBeTrue( error );
         model.ShouldBe( typeof( BuildModel ), "Its [Compile] properties are the ones of a model." );
-        own.ShouldBeFalse();
+
+        // A type without a model has no configuration.
+        ConfigurationOwner.TryGet( typeof( NotAModel ), out model, out error ).ShouldBeTrue( error );
+        model.ShouldBeNull();
+
+        // A level is declared on a property of a model only.
+        ConfigurationOwner.TryGet( typeof( OwnerWithProperties ), out model, out error ).ShouldBeFalse();
+        model.ShouldBeNull();
+        error.ShouldContain( "OwnerWithProperties.ParallelRunnerCount' declares a configuration level" );
+        error.ShouldContain( "a level is declared on a property of a model only" );
 
         // A model is a concrete class that implements IConfigurationModel.
         ConfigurationOwner.IsModel( typeof( BaseModel ) ).ShouldBeTrue();
         ConfigurationOwner.IsModel( typeof( IConfigurationModel ) ).ShouldBeFalse();
         ConfigurationOwner.IsModel( typeof( NotAModel ) ).ShouldBeFalse();
 
-        ConfigurationOwner.TryGet( typeof( OwnerWithBoth ), out _, out _, out error ).ShouldBeFalse();
-        error.ShouldContain( "a configurable type has one configuration, the model or its properties" );
-        ConfigurationOwner.TryGet( typeof( OwnerWithTwoModels ), out _, out _, out error ).ShouldBeFalse();
+        ConfigurationOwner.TryGet( typeof( OwnerWithBoth ), out _, out error ).ShouldBeFalse();
+        error.ShouldContain( "a level is declared on a property of a model only" );
+        ConfigurationOwner.TryGet( typeof( OwnerWithTwoModels ), out _, out error ).ShouldBeFalse();
         error.ShouldContain( "has 2 configuration model parameters ('a', 'b')" );
-        ConfigurationOwner.TryGet( typeof( OwnerWithTwoConstructors ), out _, out _, out error ).ShouldBeFalse();
+        ConfigurationOwner.TryGet( typeof( OwnerWithTwoConstructors ), out _, out error ).ShouldBeFalse();
         error.ShouldContain( "has 2 public constructors" );
     }
 
     [Test]
     public void a_real_object_is_configurable_only_as_its_own_model()
     {
-        ConfigurationOwner.TryGet( typeof( RealObjectModel ), out var model, out var own, out var error ).ShouldBeTrue( error );
+        ConfigurationOwner.TryGet( typeof( RealObjectModel ), out var model, out var error ).ShouldBeTrue( error );
         model.ShouldBe( typeof( RealObjectModel ) );
-        own.ShouldBeFalse();
 
-        ConfigurationOwner.TryGet( typeof( RealObjectWithModel ), out model, out _, out error ).ShouldBeFalse();
+        ConfigurationOwner.TryGet( typeof( RealObjectWithModel ), out model, out error ).ShouldBeFalse();
         model.ShouldBeNull();
         error.ShouldContain( "a real object is configurable only as its own model" );
 
-        ConfigurationOwner.TryGet( typeof( RealObjectWithProperties ), out model, out own, out error ).ShouldBeFalse();
+        ConfigurationOwner.TryGet( typeof( RealObjectWithProperties ), out model, out error ).ShouldBeFalse();
         model.ShouldBeNull();
-        own.ShouldBeFalse();
-        error.ShouldContain( "a real object is configurable only as its own model" );
+        error.ShouldContain( "a level is declared on a property of a model only" );
     }
 
     [Test]

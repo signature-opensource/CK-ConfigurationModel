@@ -167,12 +167,6 @@ static class ConfigurationModelReflection
                     + "of them, a IReadOnlyDictionary<string, model or basic value>, or an IConfiguration is expected.";
             return false;
         }
-        // A ConfigurationSecretValue is a secret: it says so.
-        if( valueType == typeof( ConfigurationSecretValue ) && !p.IsDefined( typeof( ConfigurationSecretAttribute ), inherit: false ) )
-        {
-            error = $"The property '{p.Name}' of the configuration model '{model.FullName}' is a ConfigurationSecretValue: it must be a [ConfigurationSecret].";
-            return false;
-        }
         // A nested model must be valid too (its errors are the errors of this one).
         Func<ConfigurationModelDescription>? nested = null;
         if( modelType != null )
@@ -199,7 +193,8 @@ static class ConfigurationModelReflection
                                                             isNullable,
                                                             hasDefault,
                                                             p.GetCustomAttribute<ConfigurationLevelAttribute>()?.Level ?? ConfigurationLevel.Init,
-                                                            p.IsDefined( typeof( ConfigurationSecretAttribute ), inherit: false ),
+                                                            // A ConfigurationSecretValue is a secret: its type says it.
+                                                            valueType == typeof( ConfigurationSecretValue ) || p.IsDefined( typeof( ConfigurationSecretAttribute ), inherit: false ),
                                                             p.IsDefined( typeof( ConfigurationPerDeploymentAttribute ), inherit: false ),
                                                             p.GetCustomAttribute<ConfigurationSchemaAttribute>()?.SchemaUri,
                                                             // An inherited property is documented by its declaring type.

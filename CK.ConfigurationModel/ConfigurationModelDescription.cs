@@ -112,7 +112,7 @@ public sealed class ConfigurationModelDescription
     /// from the Xml documentation file next to the model's assembly, when there is one.
     /// </para>
     /// </summary>
-    /// <param name="modelType">The model type (the <c>TModel</c> of a <c>[Configuration&lt;TModel&gt;]</c>).</param>
+    /// <param name="modelType">The model type.</param>
     /// <param name="description">The description on success.</param>
     /// <param name="error">The reason why there is no description (for the logs) on failure.</param>
     /// <returns>True on success, false otherwise.</returns>
@@ -240,7 +240,8 @@ public sealed class ConfigurationPropertyDescription
     public ConfigurationLevel Level { get; }
 
     /// <summary>
-    /// Gets whether the value is a secret (<see cref="ConfigurationSecretAttribute"/> on the property).
+    /// Gets whether the value is a secret: the type of the property is <see cref="ConfigurationSecretValue"/>, or the
+    /// property carries <see cref="ConfigurationSecretAttribute"/>.
     /// </summary>
     public bool IsSecret { get; }
 

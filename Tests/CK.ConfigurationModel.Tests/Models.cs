@@ -94,7 +94,7 @@ public sealed class RootModel : IConfigurationModel
 }
 
 /// <summary>
-/// A ConfigurationSecretValue that is not a [ConfigurationSecret].
+/// A ConfigurationSecretValue without [ConfigurationSecret]: a secret, its type says it.
 /// </summary>
 public sealed class UndeclaredSecretModel : IConfigurationModel
 {
@@ -153,7 +153,7 @@ public sealed class OwnerWithModel
 }
 
 /// <summary>
-/// A configurable type whose configuration is its own properties.
+/// A type that is not a model and declares a level on a property: an error.
 /// </summary>
 public sealed class OwnerWithProperties
 {
@@ -162,7 +162,7 @@ public sealed class OwnerWithProperties
 }
 
 /// <summary>
-/// A configurable type that has a model and its own properties: an error.
+/// A type that takes a model and declares a level on a property: an error.
 /// </summary>
 public sealed class OwnerWithBoth
 {
@@ -208,7 +208,7 @@ public class RealObjectWithModel : IRealObject
 }
 
 /// <summary>
-/// A real object that is not a model and has its own configuration properties: an error.
+/// A real object that is not a model and declares a level on a property: an error.
 /// </summary>
 public class RealObjectWithProperties : IRealObject
 {

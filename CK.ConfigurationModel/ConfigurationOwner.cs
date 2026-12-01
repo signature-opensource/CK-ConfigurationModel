@@ -6,19 +6,19 @@ using System.Reflection;
 namespace CK.Core;
 
 /// <summary>
-/// Finds the configuration of a configurable type (an aspect, a party feature, a client feature, an option, a singleton, a
-/// real object): one configuration per type, its model or its own properties. Used by the engines, the App builder and the
-/// tools, so that the rule is written once.
+/// Finds the configuration of a configurable type (a configurable real object, a configurable singleton, a party feature,
+/// a client feature, an option): one configuration per type, a configuration model. Used by the engines, the App builder
+/// and the tools, so that the rule is written once.
 /// <list type="bullet">
 ///   <item><b>A model is its own model:</b> a type that is a configuration model (see <see cref="IsModel(Type)"/>) is
-///   configured by its own properties, the keys of its section.</item>
+///   configured by its own properties, the keys of its section. A configurable real object and a configurable singleton
+///   are their own model.</item>
 ///   <item><b>Its model</b> is designated by its construction: the parameter of its public constructor whose type is a
 ///   configuration model (at most one, and then the type has one public constructor).</item>
-///   <item><b>Its own properties:</b> its public instance properties that carry a level (<see cref="CompileAttribute"/>,
-///   <see cref="InitAttribute"/>, <see cref="RunAttribute"/>).</item>
-///   <item>Not both: a type described by a model has no decorated property.</item>
-///   <item>A real object (<see cref="IRealObject"/>) is configurable only as its own model: a model parameter or decorated
-///   properties on a real object that is not a model is an error.</item>
+///   <item>A level (<see cref="CompileAttribute"/>, <see cref="InitAttribute"/>, <see cref="RunAttribute"/>) is declared
+///   on a property of a model only: on a property of a type that is not a model, it is an error.</item>
+///   <item>A real object (<see cref="IRealObject"/>) is configurable only as its own model: a model parameter on a real
+///   object that is not a model is an error.</item>
 /// </list>
 /// </summary>
 public static class ConfigurationOwner
@@ -30,17 +30,14 @@ public static class ConfigurationOwner
     /// <param name="modelType">
     /// The configuration model type (the type itself when it is a model), or null when the type has no model.
     /// </param>
-    /// <param name="hasOwnProperties">True when the configuration of the type is its own decorated properties.</param>
     /// <param name="error">The error when the declaration is invalid.</param>
     /// <returns>True on success, false when the declaration is invalid.</returns>
     public static bool TryGet( Type type,
                                out Type? modelType,
-                               out bool hasOwnProperties,
                                [NotNullWhen( false )] out string? error )
     {
         Throw.CheckNotNullArgument( type );
         error = null;
-        hasOwnProperties = false;
         // A model is its own model: its decorated properties are the ones of a model.
         if( IsModel( type ) )
         {
@@ -48,8 +45,13 @@ public static class ConfigurationOwner
             return true;
         }
         modelType = null;
-        bool ownProperties = type.GetProperties( BindingFlags.Public | BindingFlags.Instance )
-                                 .Any( p => p.IsDefined( typeof( ConfigurationLevelAttribute ), inherit: true ) );
+        var decorated = type.GetProperties( BindingFlags.Public | BindingFlags.Instance )
+                            .FirstOrDefault( p => p.IsDefined( typeof( ConfigurationLevelAttribute ), inherit: true ) );
+        if( decorated != null )
+        {
+            error = $"'{type.FullName}.{decorated.Name}' declares a configuration level ([Compile], [Init], [Run]) but '{type.FullName}' is not a configuration model (an IConfigurationModel): a level is declared on a property of a model only.";
+            return false;
+        }
         var ctors = type.GetConstructors( BindingFlags.Public | BindingFlags.Instance );
         Type? model = null;
         foreach( var c in ctors )
@@ -68,21 +70,12 @@ public static class ConfigurationOwner
             }
             model = models[0].ParameterType;
         }
-        if( (model != null || ownProperties) && typeof( IRealObject ).IsAssignableFrom( type ) )
+        if( model != null && typeof( IRealObject ).IsAssignableFrom( type ) )
         {
-            var what = model != null
-                        ? $"a configuration model parameter ('{model.FullName}')"
-                        : "its own configuration properties ([Compile], [Init], [Run])";
-            error = $"'{type.FullName}' is a real object that is not a configuration model and has {what}: a real object is configurable only as its own model (an IConfigurationModel).";
-            return false;
-        }
-        if( model != null && ownProperties )
-        {
-            error = $"'{type.FullName}' has a configuration model ('{model.FullName}') and its own configuration properties ([Compile], [Init], [Run]): a configurable type has one configuration, the model or its properties.";
+            error = $"'{type.FullName}' is a real object that is not a configuration model and has a configuration model parameter ('{model.FullName}'): a real object is configurable only as its own model (an IConfigurationModel).";
             return false;
         }
         modelType = model;
-        hasOwnProperties = ownProperties;
         return true;
     }
 

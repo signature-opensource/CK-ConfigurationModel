@@ -40,10 +40,10 @@ public sealed class PasskeyConfiguration : IConfigurationModel
   `IConfiguration` (its consumer reads it; `[ConfigurationSchema( uri )]` names the JSON Schema that describes it).
 - **The metadata** are attributes of the properties (CK.Abstractions): the level, `[Compile]`, `[Init]` (the
   default) or `[Run]`, then `[ConfigurationSecret]`, `[ConfigurationPerDeployment]`.
-- **A secret read before the handles are resolved** (a Builder aspect reads the configuration files) is a
-  `[ConfigurationSecret]` property of type `ConfigurationSecretValue` (CK.Abstractions): a value, or the name
-  of the secret of its handle (`{ "$SECRET": "<Name>" }`) that its consumer resolves or projects. At run time the handles
-  are resolved: a secret is a `string`.
+- **A secret** is a property of type `ConfigurationSecretValue` (CK.Abstractions): the type says it, without an
+  attribute. Read before the handles are resolved (the build reads the configuration files), it is a value or the name
+  of the secret of its handle (`{ "$SECRET": "<Name>" }`) that its consumer resolves or projects. At run time the
+  handles are resolved: it is a value.
 - `IConfigurationModel.Validate( IConfigurationValidationContext )` (optional: it does nothing by default; the `Path` of
   the section, `Error`, `Warn`) checks what the types can't say. It has no service: it runs wherever the model is read. A
   model that can be specialized declares it `public virtual`, and an override calls the base one.
@@ -94,17 +94,17 @@ Outside DI (at build time, in a tool), a collector is
 
 ## The configuration of a type
 
-A configurable type has one configuration: its model or its own properties.
+A configurable type has one configuration: a model.
 [`ConfigurationOwner.TryGet`](ConfigurationOwner.cs) finds it, for the engines, the App builder and the tools alike:
 
 - **a model is its own model:** a type that is a configuration model is configured by its own properties (the keys of
-  its section);
+  its section). A configurable real object and a configurable singleton are their own model;
 - **its model** is designated by its construction: the parameter of its public constructor whose type is a configuration
   model (at most one, and then the type has one public constructor);
-- **its own properties** are its public instance properties that carry a level (`[Compile]`, `[Init]`, `[Run]`);
-- a type that has both is an error;
+- **a level** (`[Compile]`, `[Init]`, `[Run]`) is declared on a property of a model only: on a property of a type that
+  is not a model, it is an error;
 - **a real object** (`IRealObject`) is configurable only as its own model: a real object that is not a model and has a
-  model parameter or its own decorated properties is an error.
+  model parameter is an error.
 
 ## The JSON Schema
 
