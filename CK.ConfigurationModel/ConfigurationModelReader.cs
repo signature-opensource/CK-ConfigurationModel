@@ -92,6 +92,7 @@ public static class ConfigurationModelReader
     /// (<see cref="IConfigurationModel.Validate"/> would see the defaults of the other values): the model is validated where
     /// it is read whole.
     /// </param>
+    /// <param name="tracker">The tracker of the accesses, if any: the sections the values are taken from.</param>
     /// <returns>The model, or null when an error has been collected.</returns>
     public static object? TryRead( ConfigurationModelDescription description,
                                    IReadOnlyList<ImmutableConfigurationSection?> layers,
@@ -99,20 +100,21 @@ public static class ConfigurationModelReader
                                    UserMessageCollector collector,
                                    IEnumerable<string>? reservedKeys = null,
                                    bool lenient = false,
-                                   bool compileView = false )
+                                   bool compileView = false,
+                                   ConfigurationAccessTracker? tracker = null )
     {
         Throw.CheckNotNullArgument( description );
         Throw.CheckNotNullArgument( layers );
         Throw.CheckNotNullArgument( collector );
         int errorCount = collector.ErrorCount;
         var reserved = reservedKeys != null ? new HashSet<string>( reservedKeys, StringComparer.OrdinalIgnoreCase ) : null;
-        var model = ReadModel( description, layers, path, new Reading( collector, lenient, compileView ), inCompile: false, reserved, owner: layers.Count > 0 ? layers[0] : null );
+        var model = ReadModel( description, layers, path, new Reading( collector, lenient, compileView, tracker ), inCompile: false, reserved, owner: layers.Count > 0 ? layers[0] : null );
         return collector.ErrorCount == errorCount ? model : null;
     }
 
     /// <summary>
     /// Reads the <see cref="ConfigurationLevel.Compile"/> view of a model from the layers of its section: what the build
-    /// sees (see the <c>compileView</c> parameter of <see cref="TryRead(ConfigurationModelDescription, IReadOnlyList{ImmutableConfigurationSection?}, string, UserMessageCollector, IEnumerable{string}?, bool, bool)"/>).
+    /// sees (see the <c>compileView</c> parameter of <see cref="TryRead(ConfigurationModelDescription, IReadOnlyList{ImmutableConfigurationSection?}, string, UserMessageCollector, IEnumerable{string}?, bool, bool, ConfigurationAccessTracker?)"/>).
     /// Its description is built by reflection (<see cref="ConfigurationModelDescription.Get(Type)"/>).
     /// </summary>
     /// <typeparam name="T">The model type.</typeparam>
@@ -146,8 +148,8 @@ public static class ConfigurationModelReader
     /// <param name="allowDefaults">True to complete the section with the <c>"Defaults"</c> above the anchor.</param>
     /// <param name="tracker">The tracker of the accesses, if any: the sections the values are taken from.</param>
     /// <param name="reservedKeys">The keys of the section that are not the model's (the options of its owner): not unknown.</param>
-    /// <param name="lenient">See <see cref="TryRead(ConfigurationModelDescription, IReadOnlyList{ImmutableConfigurationSection?}, string, UserMessageCollector, IEnumerable{string}?, bool, bool)"/>.</param>
-    /// <param name="compileView">See <see cref="TryRead(ConfigurationModelDescription, IReadOnlyList{ImmutableConfigurationSection?}, string, UserMessageCollector, IEnumerable{string}?, bool, bool)"/>.</param>
+    /// <param name="lenient">See <see cref="TryRead(ConfigurationModelDescription, IReadOnlyList{ImmutableConfigurationSection?}, string, UserMessageCollector, IEnumerable{string}?, bool, bool, ConfigurationAccessTracker?)"/>.</param>
+    /// <param name="compileView">See <see cref="TryRead(ConfigurationModelDescription, IReadOnlyList{ImmutableConfigurationSection?}, string, UserMessageCollector, IEnumerable{string}?, bool, bool, ConfigurationAccessTracker?)"/>.</param>
     /// <returns>The model, or null when an error has been collected.</returns>
     public static object? TryRead( ConfigurationModelDescription description,
                                    ImmutableConfigurationSection anchor,
@@ -178,7 +180,7 @@ public static class ConfigurationModelReader
 
     /// <summary>
     /// Reads a model from the section at <paramref name="path"/> below an anchor (see
-    /// <see cref="TryRead(ConfigurationModelDescription, ImmutableConfigurationSection, string, UserMessageCollector, bool, ConfigurationAccessTracker?, IEnumerable{string}?, bool, bool)"/>).
+    /// <see cref="TryRead(ConfigurationModelDescription, ImmutableConfigurationSection, string, UserMessageCollector, bool, ConfigurationAccessTracker?, IEnumerable{string}?, bool, bool, ConfigurationAccessTracker?)"/>).
     /// Its description is built by reflection (<see cref="ConfigurationModelDescription.Get(Type)"/>): for the tools and the tests.
     /// </summary>
     /// <typeparam name="T">The model type.</typeparam>

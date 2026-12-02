@@ -141,8 +141,8 @@ It is not modeled: a value is looked up where a section is read.
   key by key, a `[ConfigurationNoDefaults]` property is read on the own section only (a value in a `"Defaults"` is an
   error).
 - **A raw value:** `ReadKey( anchor, path, allowDefaults )` returns the value and the path where it has been found.
-- **The accesses:** a [`ConfigurationAccessTracker`](ConfigurationAccessTracker.cs) given to the readings records the
-  sections the values are taken from (a list taken whole: its items; a value hidden by a nearer one is not accessed). At
+- **The accesses:** a [`ConfigurationAccessTracker`](ConfigurationAccessTracker.cs) given to the readings (below an
+  anchor or along explicit layers) records the sections the values are taken from (a list taken whole: its items; a value hidden by a nearer one is not accessed). At
   the end of the readings, `GetUnaccessedDefaults( root )` gives the values of the `"Defaults"` (at any level) that
   nobody read, once: a misspelled key, a component that nobody pulls, a value that every section overrides. Their owner
   reports them (the reader reports the unknown keys of the own section only).

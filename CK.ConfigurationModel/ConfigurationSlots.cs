@@ -14,7 +14,7 @@ namespace CK.Core;
 /// is one of the slot kinds, read by the owner of the model (a party reads its features), never by the model itself.
 /// <para>
 /// The <see cref="Owner"/> is the model's own section: the anchor of the reading of a slot
-/// (<see cref="ConfigurationModelReader.TryRead(ConfigurationModelDescription, ImmutableConfigurationSection, string, UserMessageCollector, bool, ConfigurationAccessTracker?, IEnumerable{string}?, bool, bool)"/>
+/// (<see cref="ConfigurationModelReader.TryRead(ConfigurationModelDescription, ImmutableConfigurationSection, string, UserMessageCollector, bool, ConfigurationAccessTracker?, IEnumerable{string}?, bool, bool, ConfigurationAccessTracker?)"/>
 /// with the slot key as its path): a slot that is <c>true</c>, or a section, is completed by the <c>"Defaults"</c>
 /// above the owner.
 /// </para>

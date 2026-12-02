@@ -166,6 +166,13 @@ public class SlotsAndDefaultsTests
         ConfigurationModelReader.TryRead<EndpointModel>( other.GetSection( "Local" ), "HttpEndpoint", c, allowDefaults: true, out m, t2 ).ShouldBeTrue();
         m.ShouldNotBeNull().Urls.ShouldBe( ["a", "b"] );
         t2.GetUnaccessedDefaults( other ).ShouldBeEmpty();
+
+        // The reading of explicit layers is tracked too (the options of a component).
+        var t3 = new ConfigurationAccessTracker();
+        var layers = ConfigurationModelReader.GetLayers( other.GetSection( "Local" ), "HttpEndpoint", allowDefaults: true );
+        ConfigurationModelReader.TryRead( ConfigurationModelDescription.Get( typeof( EndpointModel ) ), layers, "AppIdentity:Local:HttpEndpoint", c, tracker: t3 ).ShouldNotBeNull();
+        t3.GetUnaccessedDefaults( other ).ShouldBeEmpty();
+        new ConfigurationAccessTracker().GetUnaccessedDefaults( other ).ShouldBe( ["AppIdentity:Defaults:HttpEndpoint:Urls:0", "AppIdentity:Defaults:HttpEndpoint:Urls:1"] );
     }
 
     [Test]
