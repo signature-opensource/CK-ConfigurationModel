@@ -100,6 +100,56 @@ public sealed class ConfigurationModelDescription
         return null;
     }
 
+    /// <summary>
+    /// Gets the paths of the secrets (<see cref="ConfigurationPropertyDescription.IsSecret"/>) of the model, its nested
+    /// models included, relative to its section (':' separated): an item of a list is <c>[*]</c>, an entry of a
+    /// dictionary is <c>*</c> (the patterns of the configuration paths): <c>"Schemes:*:ClientSecret"</c>.
+    /// </summary>
+    /// <returns>The patterns of the secrets.</returns>
+    public IEnumerable<string> GetSecretPaths()
+    {
+        var paths = new List<string>();
+        Collect( this, null, paths, secrets: true, 0 );
+        return paths;
+    }
+
+    /// <summary>
+    /// Gets the paths of the values per deployment (<see cref="ConfigurationPropertyDescription.IsPerDeployment"/>) of
+    /// the model, its nested models included, relative to its section (':' separated, with the patterns <c>[*]</c> and
+    /// <c>*</c> as <see cref="GetSecretPaths"/>).
+    /// </summary>
+    /// <returns>The patterns of the values per deployment.</returns>
+    public IEnumerable<string> GetPerDeploymentPaths()
+    {
+        var paths = new List<string>();
+        Collect( this, null, paths, secrets: false, 0 );
+        return paths;
+    }
+
+    static void Collect( ConfigurationModelDescription d, string? path, List<string> paths, bool secrets, int depth )
+    {
+        // A model that contains itself is a tree of unknown depth: its first levels only.
+        if( depth > 8 ) return;
+        foreach( var p in d.Properties )
+        {
+            var propertyPath = path == null ? p.Name : $"{path}:{p.Name}";
+            if( secrets ? p.IsSecret : p.IsPerDeployment )
+            {
+                // A secret is each item; a value per deployment is the whole property.
+                paths.Add( secrets ? ItemPath( p, propertyPath ) : propertyPath );
+                if( secrets ) continue;
+            }
+            if( p.Model != null ) Collect( p.Model, ItemPath( p, propertyPath ), paths, secrets, depth + 1 );
+        }
+
+        static string ItemPath( ConfigurationPropertyDescription p, string propertyPath ) => p.Kind switch
+        {
+            ConfigurationPropertyKind.List => $"{propertyPath}:[*]",
+            ConfigurationPropertyKind.Dictionary => $"{propertyPath}:*",
+            _ => propertyPath
+        };
+    }
+
     internal object Create( ConfigurationModelValues values ) => _create( values );
 
     /// <summary>
@@ -240,8 +290,8 @@ public sealed class ConfigurationPropertyDescription
     public ConfigurationLevel Level { get; }
 
     /// <summary>
-    /// Gets whether the value is a secret: the type of the property is <see cref="ConfigurationSecretValue"/>, or the
-    /// property carries <see cref="ConfigurationSecretAttribute"/>.
+    /// Gets whether the value is a secret: the type of the property (or of its items) is
+    /// <see cref="ConfigurationSecretValue"/>. The type says it: there is no attribute.
     /// </summary>
     public bool IsSecret { get; }
 

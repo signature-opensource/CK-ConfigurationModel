@@ -33,7 +33,7 @@ public class ConfigurationModelMarkdownTests
         var b = new StringBuilder();
         ConfigurationModelMarkdown.AppendTable( b,
                                                 ConfigurationModelDescription.Get( typeof( SchemeModel ) ),
-                                                new SchemeModel { Authority = new Uri( "https://idp.example.com" ), ClientId = "a|b", ClientSecret = "S3cr3t" },
+                                                new SchemeModel { Authority = new Uri( "https://idp.example.com" ), ClientId = "a|b", ClientSecret = ConfigurationSecretValue.FromValue( "S3cr3t" ) },
                                                 null );
         var text = b.ToString();
         text.ShouldNotContain( "S3cr3t" );
@@ -57,7 +57,7 @@ public class ConfigurationModelMarkdownTests
         b.Clear();
         var schemes = new System.Collections.Generic.Dictionary<string, SchemeModel>
         {
-            ["Test"] = new SchemeModel { Authority = new Uri( "https://idp.example.com" ), ClientId = "c", ClientSecret = "S3cr3t" }
+            ["Test"] = new SchemeModel { Authority = new Uri( "https://idp.example.com" ), ClientId = "c", ClientSecret = ConfigurationSecretValue.FromValue( "S3cr3t" ) }
         };
         ConfigurationModelMarkdown.AppendTable( b, d, new RootModel { Schemes = schemes }, null );
         b.ToString().ShouldNotContain( "S3cr3t" );

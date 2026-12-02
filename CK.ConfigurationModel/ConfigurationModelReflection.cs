@@ -194,7 +194,7 @@ static class ConfigurationModelReflection
                                                             hasDefault,
                                                             p.GetCustomAttribute<ConfigurationLevelAttribute>()?.Level ?? ConfigurationLevel.Init,
                                                             // A ConfigurationSecretValue is a secret: its type says it.
-                                                            valueType == typeof( ConfigurationSecretValue ) || p.IsDefined( typeof( ConfigurationSecretAttribute ), inherit: false ),
+                                                            valueType == typeof( ConfigurationSecretValue ),
                                                             p.IsDefined( typeof( ConfigurationPerDeploymentAttribute ), inherit: false ),
                                                             p.GetCustomAttribute<ConfigurationSchemaAttribute>()?.SchemaUri,
                                                             // An inherited property is documented by its declaring type.

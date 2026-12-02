@@ -48,6 +48,17 @@ public class ConfigurationModelTests
     }
 
     [Test]
+    public void the_paths_of_the_secrets_and_of_the_values_per_deployment_are_patterns_in_the_section()
+    {
+        var root = ConfigurationModelDescription.Get( typeof( RootModel ) );
+        // A secret in a nested model of a dictionary, a dictionary of secrets: each item.
+        root.GetSecretPaths().ShouldBe( ["Schemes:*:ClientSecret", "ConnectionString", "Databases:*"] );
+        root.GetPerDeploymentPaths().ShouldBe( ["PublicUrl"] );
+        ConfigurationModelDescription.Get( typeof( SchemeModel ) ).GetSecretPaths().ShouldBe( ["ClientSecret"] );
+        ConfigurationModelDescription.Get( typeof( SchemeModel ) ).GetPerDeploymentPaths().ShouldBeEmpty();
+    }
+
+    [Test]
     public void a_model_is_read_and_its_defaults_kept()
     {
         var c = Collector();
@@ -124,8 +135,8 @@ public class ConfigurationModelTests
         ConfigurationModelReader.TryRead<RootModel>( Section( "Root", """{ "ConnectionString": { "$SECRET": "not a name" } }""" ), "Root", c, out _ ).ShouldBeFalse();
         Errors( c ).ShouldBe( ["""'Test:Root:ConnectionString' must be a value (a value or a secret handle { "$SECRET": "<Name>" }), not a section."""] );
 
-        // A ConfigurationSecretValue is a secret without an attribute: its type says it.
-        ConfigurationModelDescription.Get( typeof( UndeclaredSecretModel ) ).Find( "ConnectionString" )!.IsSecret.ShouldBeTrue();
+        // A ConfigurationSecretValue is a secret: its type says it.
+        ConfigurationModelDescription.Get( typeof( RootModel ) ).Find( "ConnectionString" )!.IsSecret.ShouldBeTrue();
         ConfigurationModelDescription.Get( typeof( RootModel ) ).Find( "PublicUrl" )!.IsSecret.ShouldBeFalse();
         var schema = ConfigurationModelSchema.ToJsonSchema( ConfigurationModelDescription.Get( typeof( RootModel ) ) );
         schema["properties"]!["ConnectionString"]!["type"]!.GetValue<string>().ShouldBe( "string" );

@@ -53,8 +53,7 @@ public sealed class SchemeModel : IConfigurationModel
 
     public required string ClientId { get; init; }
 
-    [ConfigurationSecret]
-    public string? ClientSecret { get; init; }
+    public ConfigurationSecretValue? ClientSecret { get; init; }
 
     public void Validate( IConfigurationValidationContext context )
     {
@@ -86,19 +85,9 @@ public sealed class RootModel : IConfigurationModel
     [ConfigurationSchema( "https://json.schemastore.org/appsettings.json#/definitions/kestrel" )]
     public IConfiguration? Kestrel { get; init; }
 
-    [ConfigurationSecret]
     public ConfigurationSecretValue? ConnectionString { get; init; }
 
-    [ConfigurationSecret]
     public IReadOnlyDictionary<string, ConfigurationSecretValue> Databases { get; init; } = new Dictionary<string, ConfigurationSecretValue>();
-}
-
-/// <summary>
-/// A ConfigurationSecretValue without [ConfigurationSecret]: a secret, its type says it.
-/// </summary>
-public sealed class UndeclaredSecretModel : IConfigurationModel
-{
-    public ConfigurationSecretValue? ConnectionString { get; init; }
 }
 
 /// <summary>

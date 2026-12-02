@@ -39,7 +39,9 @@ public sealed class PasskeyConfiguration : IConfigurationModel
   a dictionary by name of models or of values (`IReadOnlyDictionary<string, T>`, `IDictionary`, `Dictionary`), or an opaque
   `IConfiguration` (its consumer reads it; `[ConfigurationSchema( uri )]` names the JSON Schema that describes it).
 - **The metadata** are attributes of the properties (CK.Abstractions): the level, `[Compile]`, `[Init]` (the
-  default) or `[Run]`, then `[ConfigurationSecret]`, `[ConfigurationPerDeployment]`.
+  default) or `[Run]`, then `[ConfigurationPerDeployment]` (each deployment writes the value).
+  `GetSecretPaths()` and `GetPerDeploymentPaths()` of a description give their paths in the section of the model
+  (`"Schemes:*:ClientSecret"`): the App builder declares them wherever the model is read.
 - **A secret** is a property of type `ConfigurationSecretValue` (CK.Abstractions): the type says it, without an
   attribute. Read before the handles are resolved (the build reads the configuration files), it is a value or the name
   of the secret of its handle (`{ "$SECRET": "<Name>" }`) that its consumer resolves or projects. At run time the
