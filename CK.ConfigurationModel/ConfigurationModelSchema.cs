@@ -77,15 +77,7 @@ public static class ConfigurationModelSchema
             properties[p.Name] = s;
             if( p.IsRequired ) required.Add( p.Name );
         }
-        if( d.CanHaveDefaults )
-        {
-            properties[ConfigurationSectionExtension.DefaultsKey] = new JsonObject
-            {
-                ["type"] = "object",
-                ["description"] = "The defaults of the sections below: a key is looked up in its section, then in the \"Defaults\" of its ancestors (the nearest wins).",
-                ["x-ck-defaults"] = true
-            };
-        }
+        if( d.CanHaveDefaults ) properties[ConfigurationSectionExtension.DefaultsKey] = DefaultsSchema();
         o["properties"] = properties;
         if( required.Count > 0 ) o["required"] = required;
         if( d.Slots is { } slots )
@@ -130,11 +122,28 @@ public static class ConfigurationModelSchema
                                                new JsonObject { ["type"] = "string" } )
                 };
             case ConfigurationPropertyKind.Dictionary:
-                return new JsonObject { ["type"] = "object", ["additionalProperties"] = p.Model != null ? Ref( p.Model, defs ) : WriteValue( p.ValueType! ) };
+                if( p.Model != null )
+                {
+                    // The "Defaults" of a dictionary of models holds the defaults of its entries: it is not an entry.
+                    return new JsonObject
+                    {
+                        ["type"] = "object",
+                        ["properties"] = new JsonObject { [ConfigurationSectionExtension.DefaultsKey] = DefaultsSchema() },
+                        ["additionalProperties"] = Ref( p.Model, defs )
+                    };
+                }
+                return new JsonObject { ["type"] = "object", ["additionalProperties"] = WriteValue( p.ValueType! ) };
             default:
                 return p.SchemaUri != null ? new JsonObject { ["$ref"] = p.SchemaUri } : new JsonObject();
         }
     }
+
+    static JsonObject DefaultsSchema() => new JsonObject
+    {
+        ["type"] = "object",
+        ["description"] = "The defaults of the sections below: a key is looked up in its section, then in the \"Defaults\" of its ancestors (the nearest wins).",
+        ["x-ck-defaults"] = true
+    };
 
     static JsonObject WriteValue( Type t )
     {

@@ -201,6 +201,24 @@ public class ConfigurationModelTests
     }
 
     [Test]
+    public void the_Defaults_of_a_dictionary_of_models_is_not_an_entry()
+    {
+        // "Defaults" is reserved: in a dictionary of models, it holds the defaults of the entries (pulled by the readers
+        // anchored on an entry), it is not an entry.
+        var root = Section( "Root", """
+            { "Schemes": { "Defaults": { "Authority": "https://d.example.com" }, "A": { "Authority": "https://a.example.com", "ClientId": "a" } } }
+            """ );
+        var c = Collector();
+        ConfigurationModelReader.TryRead<RootModel>( [root], "Root", c, out var m ).ShouldBeTrue( string.Join( ", ", Errors( c ) ) );
+        m.ShouldNotBeNull().Schemes.Keys.ShouldBe( ["A"] );
+        // The JSON Schema accepts it.
+        var schema = ConfigurationModelSchema.ToJsonSchema( ConfigurationModelDescription.Get( typeof( RootModel ) ) );
+        schema["properties"]!["Schemes"]!["properties"]![ConfigurationSectionExtension.DefaultsKey]!["x-ck-defaults"]!.GetValue<bool>().ShouldBeTrue();
+        // A dictionary of values has no sections below: no "Defaults".
+        schema["properties"]!["Lifetimes"]!["properties"].ShouldBeNull();
+    }
+
+    [Test]
     public void the_JSON_Schema()
     {
         var schema = ConfigurationModelSchema.ToJsonSchema( ConfigurationModelDescription.Get( typeof( RootModel ) ) );

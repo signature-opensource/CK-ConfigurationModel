@@ -475,13 +475,16 @@ public static class ConfigurationModelReader
                                                                ImmutableConfigurationSection?[] layers,
                                                                Reading collector )
     {
-        // The union of the entries of the layers, in the order of their first appearance (the nearest layer first).
+        // The union of the entries of the layers, in the order of their first appearance (the nearest layer first). In a
+        // dictionary of models, "Defaults" is reserved: it holds the defaults of the entries (pulled by the readers anchored
+        // on an entry), it is not an entry.
         var names = new List<string>();
         foreach( var l in layers )
         {
             if( l == null ) continue;
             foreach( var c in l.GetChildren() )
             {
+                if( p.Model != null && c.Key.Equals( ConfigurationSectionExtension.DefaultsKey, StringComparison.OrdinalIgnoreCase ) ) continue;
                 if( !names.Contains( c.Key, StringComparer.OrdinalIgnoreCase ) ) names.Add( c.Key );
             }
         }

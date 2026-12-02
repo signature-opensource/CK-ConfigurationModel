@@ -112,7 +112,8 @@ public sealed class ConfigurationModelDescription
     /// <summary>
     /// Gets whether the section of the model can have a <see cref="ConfigurationSectionExtension.DefaultsKey"/> key: the
     /// model reads sections below its own (a nested model, a list or a dictionary of models, slots), and a "Defaults"
-    /// holds the defaults of the sections below it. The reader skips it as a reserved key.
+    /// holds the defaults of the sections below it. The reader skips it as a reserved key. The section of a dictionary of
+    /// models can also have one (the defaults of its entries): it is not an entry.
     /// </summary>
     public bool CanHaveDefaults
     {
