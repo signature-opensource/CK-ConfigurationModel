@@ -62,7 +62,7 @@ public static class ConfigurationModelMarkdown
         {
             return slots.Count == 0
                     ? "*(none)*"
-                    : string.Join( ", ", slots.Keys.Select( k => slots.TryGetSlot( k )!.Value is "false" or "False" ? $"`{k}` (off)" : $"`{k}`" ) );
+                    : string.Join( ", ", slots.Keys.Select( k => string.Equals( slots.TryGetSlot( k )!.Value, "false", StringComparison.OrdinalIgnoreCase ) ? $"`{k}` (off)" : $"`{k}`" ) );
         }
         if( value is ConfigurationSecretValue secret ) return secret.SecretName != null ? $"`$SECRET:{secret.SecretName}`" : "*(secret)*";
         if( p.IsSecret ) return value == null ? "*(none)*" : "*(secret)*";

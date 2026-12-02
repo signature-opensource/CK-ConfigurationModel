@@ -41,8 +41,9 @@ public class SlotsAndDefaultsTests
         m.Features.Keys.ShouldBe( ["HttpEndpoint", "CKey", "Metrics"], ignoreOrder: true );
         var owner = m.Features.Owner.ShouldNotBeNull();
         owner.Path.ShouldBe( "AppIdentity:Local" );
-        m.Features.TryGetSlot( "ckey" ).ShouldNotBeNull().Value.ShouldBe( "true" );
-        m.Features["Metrics"].Value.ShouldBe( "false" );
+        m.Features.TryGetSlot( "ckey" ).ShouldNotBeNull().Value.ShouldBe( "True" );
+        // A JSON boolean is written by .NET (bool.ToString).
+        m.Features["Metrics"].Value.ShouldBe( "False" );
 
         // The owner reads a slot from the party (the anchor), with the "Defaults" above it.
         var e = (EndpointModel?)ConfigurationModelReader.TryRead( ConfigurationModelDescription.Get( typeof( EndpointModel ) ),
@@ -98,7 +99,7 @@ public class SlotsAndDefaultsTests
         ConfigurationModelReader.GetLayers( root, "Local:HttpEndpoint", allowDefaults: true ).Count.ShouldBe( 1 );
 
         // The raw value: the nearest layer and where it has been found.
-        ConfigurationModelReader.ReadKey( tenantParty, "HttpEndpoint:Thing", allowDefaults: true ).ShouldBe( ("true", "AppIdentity:Defaults:HttpEndpoint:Thing") );
+        ConfigurationModelReader.ReadKey( tenantParty, "HttpEndpoint:Thing", allowDefaults: true ).ShouldBe( ("True", "AppIdentity:Defaults:HttpEndpoint:Thing") );
         ConfigurationModelReader.ReadKey( tenantParty, "HttpEndpoint:Thing", allowDefaults: false ).ShouldBe( (null, null) );
         ConfigurationModelReader.ReadKey( tenantParty, "HttpEndpoint", allowDefaults: true ).ShouldBe( (null, "AppIdentity:Tenants:Acme:Local:HttpEndpoint") );
         Errors( c ).ShouldBeEmpty();
@@ -138,7 +139,7 @@ public class SlotsAndDefaultsTests
         tracker.IsAccessed( "AppIdentity:Defaults:HttpEndpoint:Thing" ).ShouldBeTrue();
 
         // A raw read accesses its value.
-        ConfigurationModelReader.ReadKey( root.GetSection( "Local" ), "Flag", allowDefaults: true, tracker ).ShouldBe( ("true", "AppIdentity:Defaults:Flag") );
+        ConfigurationModelReader.ReadKey( root.GetSection( "Local" ), "Flag", allowDefaults: true, tracker ).ShouldBe( ("True", "AppIdentity:Defaults:Flag") );
         tracker.GetUnaccessedDefaults( root ).ShouldNotContain( "AppIdentity:Defaults:Flag" );
 
         // A list taken whole accesses its items.
