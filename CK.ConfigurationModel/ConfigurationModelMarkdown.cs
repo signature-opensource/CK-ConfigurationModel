@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace CK.Core;
 
@@ -14,7 +15,8 @@ namespace CK.Core;
 /// </summary>
 public static class ConfigurationModelMarkdown
 {
-    static readonly JsonSerializerOptions _json = new JsonSerializerOptions { WriteIndented = false };
+    // The slots of a nested model are their keys (not their sections).
+    static readonly JsonSerializerOptions _json = new JsonSerializerOptions { WriteIndented = false, Converters = { new SlotsConverter() } };
 
     /// <summary>
     /// Writes the table of a model: one row per property, its value, "(default)" when the configuration doesn't write it.
@@ -62,7 +64,7 @@ public static class ConfigurationModelMarkdown
         {
             return slots.Count == 0
                     ? "*(none)*"
-                    : string.Join( ", ", slots.Keys.Select( k => string.Equals( slots.TryGetSlot( k )!.Value, "false", StringComparison.OrdinalIgnoreCase ) ? $"`{k}` (off)" : $"`{k}`" ) );
+                    : string.Join( ", ", slots.Keys.Select( k => IsOff( slots, k ) ? $"`{k}` (off)" : $"`{k}`" ) );
         }
         // The entries: their names (each one is a model of its own).
         if( p.Kind == ConfigurationPropertyKind.Entries && value is IDictionary entries )
@@ -85,6 +87,21 @@ public static class ConfigurationModelMarkdown
                 => e.Cast<object?>().Any() ? string.Join( ", ", e.Cast<object?>().Select( v => $"`{Convert.ToString( v, CultureInfo.InvariantCulture )}`" ) ) : "*(empty)*",
             _ => $"`{JsonSerializer.Serialize( value, value.GetType(), _json )}`"
         };
+    }
+
+    static bool IsOff( ConfigurationSlots slots, string key ) => string.Equals( slots.TryGetSlot( key )!.Value, "false", StringComparison.OrdinalIgnoreCase );
+
+    // The slots in the JSON of a nested model: the array of their keys, a disabled one marked.
+    sealed class SlotsConverter : JsonConverter<ConfigurationSlots>
+    {
+        public override ConfigurationSlots Read( ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options ) => throw new NotSupportedException();
+
+        public override void Write( Utf8JsonWriter writer, ConfigurationSlots value, JsonSerializerOptions options )
+        {
+            writer.WriteStartArray();
+            foreach( var k in value.Keys ) writer.WriteStringValue( IsOff( value, k ) ? $"{k} (off)" : k );
+            writer.WriteEndArray();
+        }
     }
 
     static bool HasCompile( ConfigurationModelDescription d, HashSet<Type> visited )

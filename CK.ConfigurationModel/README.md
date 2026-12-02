@@ -218,5 +218,7 @@ as arrays (a list of values also accepts a string), the dictionaries as objects 
 
 [`ConfigurationModelMarkdown.AppendTable`](ConfigurationModelMarkdown.cs) writes a model instance as a Markdown table,
 one row per property: its value, `*(default)*` when the configuration doesn't write the key (the written keys are
-given), `*(secret)*` for a secret (its value is never written), the keys of the slots (a disabled one marked `(off)`). It reads the instance by reflection: it is for the tools
-and the App builder (the `architecture.md` of a host), not for the run time.
+given), `*(secret)*` for a secret (its value is never written), the keys of the slots (a disabled one marked `(off)`), the
+names of the entries. A nested model is written as JSON (never when it holds a secret), its slots as the array of their
+keys. It reads the instance by reflection: it is for the tools and the App builder (the `architecture.md` of a host), not
+for the run time.

@@ -79,4 +79,23 @@ public class ConfigurationModelMarkdownTests
         text.ShouldNotContain( "Address" );
         text.ShouldNotContain( "Count" );
     }
+
+    [Test]
+    public void the_slots_of_a_nested_model_are_their_keys()
+    {
+        // The slots are sections of the configuration: written as JSON, a nested model would dump them (their path, their
+        // value). They are their keys, a disabled one marked, as in the row of a slots property.
+        var root = ImmutableConfigurationSection.CreateFromJson( "AppIdentity", """
+            { "Local": { "PublicUrl": "https://example.com", "HttpEndpoint": { "Port": 8080 }, "Metrics": false } }
+            """ );
+        var c = new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), NormalizedCultureInfo.CodeDefault ) );
+        ConfigurationModelReader.TryRead<HostModel>( [root], "AppIdentity", c, out var host ).ShouldBeTrue();
+        var b = new StringBuilder();
+        ConfigurationModelMarkdown.AppendTable( b, ConfigurationModelDescription.Get( typeof( HostModel ) ), host.ShouldNotBeNull(), null );
+        var text = b.ToString();
+        text.ShouldNotContain( "AppIdentity:Local" );
+        text.ShouldContain( """
+            | Local | `{"PublicUrl":"https://example.com","DefaultAssembly":null,"Features":["HttpEndpoint","Metrics (off)"]}` |
+            """ );
+    }
 }
