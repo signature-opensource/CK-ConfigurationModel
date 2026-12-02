@@ -411,3 +411,82 @@ public sealed class DefaultsKeyModel : IConfigurationModel
 {
     public string? Defaults { get; init; }
 }
+
+/// <summary>
+/// The clients of a party (the shape of the "PartyClient" feature): its entries, read on its own section only.
+/// </summary>
+public sealed class ClientsModel : IConfigurationModel
+{
+    /// <summary>
+    /// Gets the clients, by name.
+    /// </summary>
+    [ConfigurationEntries, ConfigurationNoDefaults]
+    public IReadOnlyDictionary<string, ClientModel> Clients { get; init; } = new Dictionary<string, ClientModel>();
+}
+
+/// <summary>
+/// A client: its types and the slots of its client features.
+/// </summary>
+public sealed class ClientModel : IConfigurationModel
+{
+    public string[]? Types { get; init; }
+
+    [ConfigurationSlots( "Client" )]
+    public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
+}
+
+/// <summary>
+/// Described keys and entries that the "Defaults" above complete (entry by entry, as a dictionary of models).
+/// </summary>
+public sealed class CatalogModel : IConfigurationModel
+{
+    public string? Title { get; init; }
+
+    [ConfigurationEntries]
+    public IReadOnlyDictionary<string, ItemModel> Items { get; init; } = new Dictionary<string, ItemModel>();
+}
+
+/// <summary>
+/// An entry of the <see cref="CatalogModel"/>.
+/// </summary>
+public sealed class ItemModel : IConfigurationModel
+{
+    public int Count { get; init; }
+
+    public string? Name { get; init; }
+
+    public ConfigurationSecretValue? Key { get; init; }
+}
+
+/// <summary>
+/// [ConfigurationEntries] on a dictionary of values.
+/// </summary>
+public sealed class BadEntriesTypeModel : IConfigurationModel
+{
+    [ConfigurationEntries]
+    public IReadOnlyDictionary<string, string>? Values { get; init; }
+}
+
+/// <summary>
+/// Entries and slots.
+/// </summary>
+public sealed class EntriesAndSlotsModel : IConfigurationModel
+{
+    [ConfigurationEntries]
+    public IReadOnlyDictionary<string, ItemModel>? Items { get; init; }
+
+    [ConfigurationSlots( "Local" )]
+    public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
+}
+
+/// <summary>
+/// Two entries properties.
+/// </summary>
+public sealed class TwoEntriesModel : IConfigurationModel
+{
+    [ConfigurationEntries]
+    public IReadOnlyDictionary<string, ItemModel>? A { get; init; }
+
+    [ConfigurationEntries]
+    public IReadOnlyDictionary<string, ItemModel>? B { get; init; }
+}

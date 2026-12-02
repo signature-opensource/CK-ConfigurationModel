@@ -130,7 +130,7 @@ public sealed class ConfigurationModelCodeWriter
                 createCollection = "static o => global::System.Linq.Enumerable.ToArray( global::System.Linq.Enumerable.Select( "
                                    + "(global::System.Collections.Generic.IReadOnlyList<object?>)o, x => (" + item + ")x! ) )";
             }
-            else if( p.Kind == ConfigurationPropertyKind.Dictionary )
+            else if( p.Kind is ConfigurationPropertyKind.Dictionary or ConfigurationPropertyKind.Entries )
             {
                 var value = (nestedType ?? p.ValueType!).ToGlobalTypeName();
                 createCollection = "static o => { var d = new global::System.Collections.Generic.Dictionary<string, " + value + ">( global::System.StringComparer.OrdinalIgnoreCase ); "

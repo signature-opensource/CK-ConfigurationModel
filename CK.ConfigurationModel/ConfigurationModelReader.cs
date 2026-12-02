@@ -21,6 +21,9 @@ namespace CK.Core;
 ///   <c>"Defaults"</c> is a reserved key at any level: never a model key, never unknown, never a slot.</item>
 ///   <item><b>The slots</b> (<see cref="ConfigurationSlotsAttribute"/>) of a model receive the keys of its own section that it
 ///   doesn't describe: they are not unknown, the owner of the model reads them.</item>
+///   <item><b>The entries</b> (<see cref="ConfigurationEntriesAttribute"/>) of a model are the keys of its section that it
+///   doesn't describe, each one read as the entry model: entry by entry from the layers (the union of their entries), each
+///   entry key by key, as a dictionary of models. Read on the own section only with <see cref="ConfigurationNoDefaultsAttribute"/>.</item>
 ///   <item><b>Every error is collected</b> in the <see cref="UserMessageCollector"/>: an unknown key of the section, a
 ///   missing required key, a value that can't be converted (the invariant culture), then the
 ///   <see cref="IConfigurationModel.Validate(IConfigurationValidationContext)"/> of the model.</item>
@@ -307,18 +310,14 @@ public static class ConfigurationModelReader
         // (a "Defaults") are checked by the tracker of the accesses, once, at the end of the readings. "Defaults" is
         // reserved; the undescribed keys are the slots of a model that has slots.
         var slots = d.Slots;
+        var entriesProperty = d.Entries;
         List<ImmutableConfigurationSection>? slotSections = slots != null ? new() : null;
         var own = layers.Count > 0 ? layers[0] : null;
         if( own != null )
         {
             foreach( var c in own.GetChildren() )
             {
-                if( d.Find( c.Key ) != null
-                    || reservedKeys?.Contains( c.Key ) == true
-                    || c.Key.Equals( ConfigurationSectionExtension.DefaultsKey, StringComparison.OrdinalIgnoreCase ) )
-                {
-                    continue;
-                }
+                if( !IsUndescribed( d, c, reservedKeys ) || entriesProperty != null ) continue;
                 if( slotSections != null ) slotSections.Add( c );
                 else
                 {
@@ -335,6 +334,14 @@ public static class ConfigurationModelReader
             {
                 // The slots are the structure of the model: set in every view, the owner reads them.
                 values.Set( i, new ConfigurationSlots( owner ?? own, slotSections! ) );
+                continue;
+            }
+            if( p.Kind == ConfigurationPropertyKind.Entries )
+            {
+                // The entries are the structure of the model too: read in every view (an entry is entered for its own
+                // Compile values in the Compile view).
+                var entries = ReadEntries( d, p, layers, reservedKeys, collector, inCompile || p.Level == ConfigurationLevel.Compile, own );
+                if( entries != null ) values.Set( i, p.CreateCollection!( entries ) );
                 continue;
             }
             var sub = layers.Select( l => l?.TryGetSection( p.Name ) ).ToArray();
@@ -424,6 +431,57 @@ public static class ConfigurationModelReader
             validated.Validate( new ValidationContext( collector.Collector, path ) );
         }
         return model;
+    }
+
+    // A key of a model's section that the model doesn't describe: not one of its properties, not reserved (the options of
+    // its owner), not "Defaults". It is a slot or an entry when the model has them, an unknown key otherwise.
+    static bool IsUndescribed( ConfigurationModelDescription d, ImmutableConfigurationSection c, HashSet<string>? reservedKeys )
+    {
+        return d.Find( c.Key ) == null
+               && reservedKeys?.Contains( c.Key ) != true
+               && !c.Key.Equals( ConfigurationSectionExtension.DefaultsKey, StringComparison.OrdinalIgnoreCase );
+    }
+
+    // The entries of a model: the undescribed keys of its layers (the union, in the order of their first appearance, the
+    // nearest layer first), each one read as an entry model from its layers, key by key (as a dictionary of models). An
+    // entries property read on the own section only: an entry in a layer above is an error. Returns null on such an error.
+    static List<KeyValuePair<string, object?>>? ReadEntries( ConfigurationModelDescription d,
+                                                             ConfigurationPropertyDescription p,
+                                                             IReadOnlyList<ImmutableConfigurationSection?> layers,
+                                                             HashSet<string>? reservedKeys,
+                                                             Reading collector,
+                                                             bool inCompile,
+                                                             ImmutableConfigurationSection? own )
+    {
+        var names = new List<string>();
+        bool above = false;
+        for( int iL = 0; iL < layers.Count; ++iL )
+        {
+            if( layers[iL] is not { } l ) continue;
+            foreach( var c in l.GetChildren() )
+            {
+                if( !IsUndescribed( d, c, reservedKeys ) ) continue;
+                if( iL > 0 && p.IsNoDefaults )
+                {
+                    collector.Error( $"'{c.Path}' can't be set here: '{p.Name}' is read on its owner's own section only (\"Defaults\" can't set it)." );
+                    above = true;
+                    continue;
+                }
+                if( !names.Contains( c.Key, StringComparer.OrdinalIgnoreCase ) ) names.Add( c.Key );
+            }
+        }
+        if( above ) return null;
+        var result = new List<KeyValuePair<string, object?>>( names.Count );
+        foreach( var name in names )
+        {
+            var entryLayers = layers.Select( l => l?.TryGetSection( name ) ).ToArray();
+            var nearest = Array.Find( entryLayers, s => s != null )!;
+            // The owner of the slots of an entry is its own section, even missing (with its lookup parents).
+            var entryOwner = entryLayers[0] ?? own?.GetSection( name ) ?? nearest;
+            var m = ReadModel( p.Model!, entryLayers, entryOwner.Path, collector, inCompile, owner: entryOwner );
+            result.Add( new KeyValuePair<string, object?>( name, m ) );
+        }
+        return result;
     }
 
     static List<object?>? ReadList( ConfigurationPropertyDescription p, ImmutableConfigurationSection section, Reading collector )

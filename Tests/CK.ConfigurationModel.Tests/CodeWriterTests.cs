@@ -130,6 +130,37 @@ public class CodeWriterTests
         m.Features.Keys.ShouldBe( ["HttpEndpoint"] );
     }
 
+    [Test]
+    public void the_generated_description_has_the_entries()
+    {
+        var workspace = CodeWorkspace.Create();
+        workspace.EnsureAssemblyReference( typeof( ClientsModel ) );
+        workspace.EnsureAssemblyReference( typeof( ConfigurationModelDescription ) );
+        workspace.EnsureAssemblyReference( typeof( ImmutableConfigurationSection ) );
+        workspace.EnsureAssemblyReference( typeof( Microsoft.Extensions.Configuration.IConfigurationSection ) );
+        workspace.EnsureAssemblyReference( typeof( System.Collections.Immutable.ImmutableArray ) );
+        var host = workspace.Global.FindOrCreateNamespace( "CK._g" ).CreateType( "public static class Host" );
+        var writer = new ConfigurationModelCodeWriter( host );
+        writer.TryGetDescription( TestHelper.Monitor, typeof( ClientsModel ), out var clients ).ShouldBeTrue();
+        host.Append( "public static global::CK.Core.ConfigurationModelDescription Clients => " ).Append( clients! ).Append( ";" ).NewLine();
+
+        var path = Path.Combine( TestHelper.TestProjectFolder, "bin", "Generated", $"CodeWriter{Guid.NewGuid():N}.dll" );
+        Directory.CreateDirectory( Path.GetDirectoryName( path )! );
+        var r = new CK.CodeGen.CodeGenerator( CodeWorkspace.Factory ).Generate( workspace, path, skipCompilation: false, loader: Assembly.LoadFrom );
+        r.LogResult( TestHelper.Monitor );
+        r.Success.ShouldBeTrue();
+        var d = (ConfigurationModelDescription)r.Assembly!.GetType( "CK._g.Host" ).ShouldNotBeNull().GetProperty( "Clients" )!.GetValue( null )!;
+        var entries = d.Entries.ShouldNotBeNull();
+        entries.IsNoDefaults.ShouldBeTrue();
+        entries.Model.ShouldNotBeNull().Slots.ShouldNotBeNull().SlotKinds.ShouldBe( ["Client"] );
+
+        var c = Collector();
+        var m = (ClientsModel?)ConfigurationModelReader.TryRead( d, [Section( "PartyClient", """{ "App": { "Types": [ "A" ], "NgApp": true } }""" )], "Test:PartyClient", c );
+        var app = m.ShouldNotBeNull().Clients["App"];
+        app.Types.ShouldBe( ["A"] );
+        app.Features.Keys.ShouldBe( ["NgApp"] );
+    }
+
     public sealed class Holder
     {
         public static DerivedModel Instance { get; } = new DerivedModel { Name = "initial", Level = 1 };

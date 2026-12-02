@@ -93,6 +93,16 @@ static class ConfigurationModelReflection
         {
             errors.Add( $"The configuration model '{t.FullName}' has {slots.Count} slots properties ('{string.Join( "', '", slots )}'): a model has at most one." );
         }
+        var entries = properties.Where( x => x.D.Kind == ConfigurationPropertyKind.Entries ).Select( x => x.P.Name ).ToList();
+        if( entries.Count > 1 )
+        {
+            errors.Add( $"The configuration model '{t.FullName}' has {entries.Count} entries properties ('{string.Join( "', '", entries )}'): a model has at most one." );
+        }
+        // The undescribed keys of a section are the slots or the entries of its model.
+        if( entries.Count > 0 && slots.Count > 0 )
+        {
+            errors.Add( $"The configuration model '{t.FullName}' has entries ('{string.Join( "', '", entries )}') and slots ('{string.Join( "', '", slots )}'): a model has one or the other." );
+        }
         if( errors.Count > 0 ) return (null, string.Join( Environment.NewLine, errors ));
         var props = properties.Select( x => x.P ).ToArray();
         var description = new ConfigurationModelDescription( t,
@@ -159,7 +169,19 @@ static class ConfigurationModelReflection
                                                                 slotKinds: kinds );
             return true;
         }
-        if( IsOpaque( type ) )
+        bool isEntries = p.IsDefined( typeof( ConfigurationEntriesAttribute ), inherit: false );
+        if( isEntries )
+        {
+            if( !TryGetDictionaryValue( type, out var entry ) || !IsModel( entry ) )
+            {
+                error = $"The property '{p.Name}' of the configuration model '{model.FullName}' decorated with [ConfigurationEntries] must be an IReadOnlyDictionary<string, TModel> of a configuration model.";
+                return false;
+            }
+            kind = ConfigurationPropertyKind.Entries;
+            modelType = entry;
+            createCollection = DictionaryFactory( entry );
+        }
+        else if( IsOpaque( type ) )
         {
             kind = ConfigurationPropertyKind.Opaque;
         }
@@ -191,13 +213,7 @@ static class ConfigurationModelReflection
             kind = ConfigurationPropertyKind.Dictionary;
             if( IsModel( value ) ) modelType = value;
             else valueType = value;
-            var dictionaryType = typeof( Dictionary<,> ).MakeGenericType( typeof( string ), value );
-            createCollection = o =>
-            {
-                var d = (IDictionary)Activator.CreateInstance( dictionaryType, StringComparer.OrdinalIgnoreCase )!;
-                foreach( var e in (IReadOnlyList<KeyValuePair<string, object?>>)o ) d.Add( e.Key, e.Value );
-                return d;
-            };
+            createCollection = DictionaryFactory( value );
         }
         else
         {
@@ -242,6 +258,18 @@ static class ConfigurationModelReflection
                                                             kind == ConfigurationPropertyKind.Value && hasDefault ? current : null,
                                                             p.IsDefined( typeof( ConfigurationNoDefaultsAttribute ), inherit: false ) );
         return true;
+    }
+
+    // Creates a case insensitive Dictionary<string, value> from the read entries.
+    static Func<object, object> DictionaryFactory( Type value )
+    {
+        var dictionaryType = typeof( Dictionary<,> ).MakeGenericType( typeof( string ), value );
+        return o =>
+        {
+            var d = (IDictionary)Activator.CreateInstance( dictionaryType, StringComparer.OrdinalIgnoreCase )!;
+            foreach( var e in (IReadOnlyList<KeyValuePair<string, object?>>)o ) d.Add( e.Key, e.Value );
+            return d;
+        };
     }
 
     internal static bool IsModel( Type t ) => ConfigurationOwner.IsModel( t );

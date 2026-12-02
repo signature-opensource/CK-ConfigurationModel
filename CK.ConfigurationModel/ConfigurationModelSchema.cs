@@ -14,6 +14,8 @@ namespace CK.Core;
 ///   <item>A model with slots (<see cref="ConfigurationSlotsAttribute"/>) accepts any other key (<c>additionalProperties</c>
 ///   is a slot: <c>true</c>, <c>false</c> or an object) and declares the kinds of its slots in <c>x-ck-slots</c>: the
 ///   slots are checked by their owner (the configurable types of these kinds), the slots property is no key.</item>
+///   <item>A model with entries (<see cref="ConfigurationEntriesAttribute"/>): its <c>additionalProperties</c> is the
+///   <c>$ref</c> of the entry model and <c>x-ck-entries</c> is <c>true</c>; the entries property is no key.</item>
 ///   <item>A model whose section has sections below it (<see cref="ConfigurationModelDescription.CanHaveDefaults"/>) accepts a
 ///   <c>"Defaults"</c> object (<c>x-ck-defaults</c>): the bag of the defaults of the sections below, not described.</item>
 ///   <item>A value: <c>string</c>, <c>boolean</c>, <c>integer</c>, <c>number</c>; an enum lists its names; a <c>Guid</c>
@@ -66,7 +68,7 @@ public static class ConfigurationModelSchema
         var required = new JsonArray();
         foreach( var p in d.Properties )
         {
-            if( p.Kind == ConfigurationPropertyKind.Slots ) continue;
+            if( p.Kind is ConfigurationPropertyKind.Slots or ConfigurationPropertyKind.Entries ) continue;
             var s = WriteProperty( p, defs );
             if( p.Documentation != null ) s["description"] = p.Documentation;
             if( p.DefaultValue != null ) s["default"] = ToJson( p.DefaultValue );
@@ -86,6 +88,11 @@ public static class ConfigurationModelSchema
             var kinds = new JsonArray();
             foreach( var k in slots.SlotKinds ) kinds.Add( k );
             o["x-ck-slots"] = kinds;
+        }
+        else if( d.Entries is { } entries )
+        {
+            o["additionalProperties"] = Ref( entries.Model!, defs );
+            o["x-ck-entries"] = true;
         }
         else
         {

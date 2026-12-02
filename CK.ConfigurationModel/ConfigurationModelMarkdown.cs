@@ -64,6 +64,11 @@ public static class ConfigurationModelMarkdown
                     ? "*(none)*"
                     : string.Join( ", ", slots.Keys.Select( k => string.Equals( slots.TryGetSlot( k )!.Value, "false", StringComparison.OrdinalIgnoreCase ) ? $"`{k}` (off)" : $"`{k}`" ) );
         }
+        // The entries: their names (each one is a model of its own).
+        if( p.Kind == ConfigurationPropertyKind.Entries && value is IDictionary entries )
+        {
+            return entries.Count == 0 ? "*(none)*" : string.Join( ", ", entries.Keys.Cast<object>().Select( k => $"`{k}`" ) );
+        }
         if( value is ConfigurationSecretValue secret ) return secret.SecretName != null ? $"`$SECRET:{secret.SecretName}`" : "*(secret)*";
         if( p.IsSecret ) return value == null ? "*(none)*" : "*(secret)*";
         // A nested model (or a list or a dictionary of them) is written as JSON: never when it holds a secret.

@@ -44,7 +44,14 @@ public enum ConfigurationPropertyKind
     /// model's own section that it doesn't describe, of the <see cref="ConfigurationPropertyDescription.SlotKinds"/>. It is
     /// not a key.
     /// </summary>
-    Slots
+    Slots,
+
+    /// <summary>
+    /// The entries of the model (<see cref="ConfigurationEntriesAttribute"/>, an <c>IReadOnlyDictionary&lt;string, TModel&gt;</c>):
+    /// the keys of the model's own section that it doesn't describe, each one read as a
+    /// <see cref="ConfigurationPropertyDescription.Model"/>. It is not a key.
+    /// </summary>
+    Entries
 }
 
 /// <summary>
@@ -110,8 +117,23 @@ public sealed class ConfigurationModelDescription
     }
 
     /// <summary>
+    /// Gets the entries property (<see cref="ConfigurationPropertyKind.Entries"/>), if the model has one.
+    /// </summary>
+    public ConfigurationPropertyDescription? Entries
+    {
+        get
+        {
+            foreach( var p in Properties )
+            {
+                if( p.Kind == ConfigurationPropertyKind.Entries ) return p;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Gets whether the section of the model can have a <see cref="ConfigurationSectionExtension.DefaultsKey"/> key: the
-    /// model reads sections below its own (a nested model, a list or a dictionary of models, slots), and a "Defaults"
+    /// model reads sections below its own (a nested model, a list or a dictionary of models, entries, slots), and a "Defaults"
     /// holds the defaults of the sections below it. The reader skips it as a reserved key. The section of a dictionary of
     /// models can also have one (the defaults of its entries): it is not an entry.
     /// </summary>
@@ -128,7 +150,8 @@ public sealed class ConfigurationModelDescription
     }
 
     /// <summary>
-    /// Finds a property by its key (case insensitive, as the configuration keys). The slots property is no key.
+    /// Finds a property by its key (case insensitive, as the configuration keys). The slots and the entries properties
+    /// are no keys.
     /// </summary>
     /// <param name="key">The key.</param>
     /// <returns>The property or null.</returns>
@@ -136,7 +159,9 @@ public sealed class ConfigurationModelDescription
     {
         foreach( var p in Properties )
         {
-            if( p.Kind != ConfigurationPropertyKind.Slots && string.Equals( p.Name, key, StringComparison.OrdinalIgnoreCase ) ) return p;
+            if( p.Kind != ConfigurationPropertyKind.Slots
+                && p.Kind != ConfigurationPropertyKind.Entries
+                && string.Equals( p.Name, key, StringComparison.OrdinalIgnoreCase ) ) return p;
         }
         return null;
     }
@@ -173,7 +198,9 @@ public sealed class ConfigurationModelDescription
         if( depth > 8 ) return;
         foreach( var p in d.Properties )
         {
-            var propertyPath = path == null ? p.Name : $"{path}:{p.Name}";
+            // An entry is a key of the section itself: the entries property is no key.
+            var key = p.Kind == ConfigurationPropertyKind.Entries ? "*" : p.Name;
+            var propertyPath = path == null ? key : $"{path}:{key}";
             if( secrets ? p.IsSecret : p.IsPerDeployment )
             {
                 // A secret is each item; a value per deployment is the whole property.
@@ -377,7 +404,8 @@ public sealed class ConfigurationPropertyDescription
 
     /// <summary>
     /// For a <see cref="ConfigurationPropertyKind.List"/>: creates the property value from the read items (an
-    /// <c>IReadOnlyList&lt;object?&gt;</c>). For a <see cref="ConfigurationPropertyKind.Dictionary"/>: from the read entries
+    /// <c>IReadOnlyList&lt;object?&gt;</c>). For a <see cref="ConfigurationPropertyKind.Dictionary"/> and the
+    /// <see cref="ConfigurationPropertyKind.Entries"/>: from the read entries
     /// (an <c>IReadOnlyList&lt;KeyValuePair&lt;string, object?&gt;&gt;</c>). Generated: no reflection.
     /// </summary>
     public Func<object, object>? CreateCollection { get; }

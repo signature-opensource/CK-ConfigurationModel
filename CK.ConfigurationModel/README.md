@@ -40,6 +40,8 @@ public sealed class PasskeyConfiguration : IConfigurationModel
   `IConfiguration` (its consumer reads it; `[ConfigurationSchema( uri )]` names the JSON Schema that describes it).
 - **The slots** (see [The slots](#the-slots)): one `ConfigurationSlots` property decorated with `[ConfigurationSlots( kinds )]`
   receives the keys that the model doesn't describe.
+- **The entries** (see [The entries](#the-entries)): one `IReadOnlyDictionary<string, TModel>` property decorated with
+  `[ConfigurationEntries]` receives them instead, each one read as a `TModel` (a model has slots or entries).
 - **`"Defaults"` is reserved** at any level: no property can be named so (see [The "Defaults"](#the-defaults)).
 - **The metadata** are attributes of the properties (CK.Abstractions): the level, `[Compile]`, `[Init]` (the
   default) or `[Run]`, then `[ConfigurationPerDeployment]` (each deployment writes the value).
@@ -126,6 +128,28 @@ public sealed class LocalPartyConfiguration : IConfigurationModel
   `"Defaults"` above it. A nested model without slots and without section keeps its initializer.
 - The kinds are declared (`ConfigurationPropertyDescription.SlotKinds`): any reader can check a slot key against the
   configurable types of the set, without knowing the owner.
+
+## The entries
+
+A section whose keys are names, each one an instance of the same model (the clients of a party:
+`"PartyClient": { "App": { ... }, "MiniApp": { ... } }`), is read by a model that declares its **entries**:
+
+```csharp
+public sealed class PartyClientConfiguration : IConfigurationModel
+{
+    [ConfigurationEntries, ConfigurationNoDefaults]
+    public IReadOnlyDictionary<string, ClientConfiguration> Clients { get; init; } = ...;
+}
+```
+
+- The reader reads each key of the section that the model doesn't describe as an entry model (its other properties stay
+  its described keys). The entries property is no key (`Find` doesn't return it, `ConfigurationModelDescription.Entries`
+  does); a model has at most one, and no slots with it.
+- The entries are read as a dictionary of models: the union of the entries of the layers, each entry key by key. With
+  `[ConfigurationNoDefaults]`, they are read on the own section only: an entry in a `"Defaults"` above is an error.
+- An entry model can have slots: their `Owner` is the entry's own section.
+- In the JSON Schema, the model's `additionalProperties` is the entry model and `x-ck-entries` is `true`; the paths of
+  the secrets and of the values per deployment of an entry start with `*` (`GetSecretPaths()`: `"*:ClientSecret"`).
 
 ## The "Defaults"
 
