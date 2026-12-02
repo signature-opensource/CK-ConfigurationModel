@@ -330,3 +330,72 @@ public sealed class ValidatingSetterModel : IConfigurationModel
         }
     }
 }
+
+/// <summary>
+/// A local party (the shape of LocalPartyConfiguration): a public URL read on the party only, and the slots of its
+/// features.
+/// </summary>
+public sealed class PartyModel : IConfigurationModel
+{
+    [ConfigurationNoDefaults]
+    public Uri? PublicUrl { get; init; }
+
+    public string? DefaultAssembly { get; init; }
+
+    /// <summary>
+    /// Gets the features of the party.
+    /// </summary>
+    [ConfigurationSlots( "Party", "Local" )]
+    public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
+}
+
+/// <summary>
+/// A feature of a party (the shape of the HttpEndpoint feature): read from a slot, with the "Defaults" above the party.
+/// </summary>
+public sealed class EndpointModel : IConfigurationModel
+{
+    public string[] Urls { get; init; } = [];
+
+    public bool Thing { get; init; }
+
+    public int Port { get; init; } = 80;
+
+    public PasskeyModel? Passkey { get; init; }
+}
+
+/// <summary>
+/// [ConfigurationSlots] on a property that is not a ConfigurationSlots.
+/// </summary>
+public sealed class BadSlotsTypeModel : IConfigurationModel
+{
+    [ConfigurationSlots( "Local" )]
+    public IReadOnlyDictionary<string, IConfigurationSection>? Features { get; init; }
+}
+
+/// <summary>
+/// A ConfigurationSlots without [ConfigurationSlots].
+/// </summary>
+public sealed class UndeclaredSlotsModel : IConfigurationModel
+{
+    public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
+}
+
+/// <summary>
+/// Two slots properties.
+/// </summary>
+public sealed class TwoSlotsModel : IConfigurationModel
+{
+    [ConfigurationSlots( "Local" )]
+    public ConfigurationSlots A { get; init; } = ConfigurationSlots.Empty;
+
+    [ConfigurationSlots( "Remote" )]
+    public ConfigurationSlots B { get; init; } = ConfigurationSlots.Empty;
+}
+
+/// <summary>
+/// A property named "Defaults": a reserved key.
+/// </summary>
+public sealed class DefaultsKeyModel : IConfigurationModel
+{
+    public string? Defaults { get; init; }
+}

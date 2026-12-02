@@ -1,0 +1,191 @@
+using CK.Core;
+using NUnit.Framework;
+using Shouldly;
+using System;
+using System.Linq;
+using static CK.Testing.MonitorTestHelper;
+
+namespace CK.ConfigurationModel.Tests;
+
+[TestFixture]
+public class SlotsAndDefaultsTests
+{
+    static UserMessageCollector Collector() => new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), NormalizedCultureInfo.CodeDefault ) );
+
+    static string[] Errors( UserMessageCollector c ) => c.UserMessages.Where( m => m.Level == UserMessageLevel.Error ).Select( m => m.Text ).ToArray();
+
+    // The configuration of a host: the "AppIdentity" singleton, its "Defaults", its parties.
+    static ImmutableConfigurationSection Root( string json ) => ImmutableConfigurationSection.CreateFromJson( "AppIdentity", json );
+
+    [Test]
+    public void the_slots_receive_the_undescribed_keys_of_the_own_section()
+    {
+        var d = ConfigurationModelDescription.Get( typeof( PartyModel ) );
+        var slots = d.Slots.ShouldNotBeNull();
+        slots.Name.ShouldBe( "Features" );
+        slots.SlotKinds.ShouldBe( ["Party", "Local"] );
+        // The slots property is no key.
+        d.Find( "Features" ).ShouldBeNull();
+        d.CanHaveDefaults.ShouldBeTrue();
+
+        var root = Root( """
+            {
+              "Defaults": { "HttpEndpoint": { "Port": 8080 } },
+              "Local": { "PublicUrl": "https://example.com", "HttpEndpoint": { "Urls": ["c"] }, "CKey": true, "Metrics": false, "Defaults": { "X": 1 } }
+            }
+            """ );
+        var c = Collector();
+        // The structure is read without the "Defaults": "Defaults" is a reserved key, neither unknown nor a slot.
+        ConfigurationModelReader.TryRead<PartyModel>( root, "Local", c, allowDefaults: false, out var m ).ShouldBeTrue( string.Join( ", ", Errors( c ) ) );
+        m.ShouldNotBeNull().PublicUrl.ShouldBe( new Uri( "https://example.com" ) );
+        m.Features.Keys.ShouldBe( ["HttpEndpoint", "CKey", "Metrics"], ignoreOrder: true );
+        var owner = m.Features.Owner.ShouldNotBeNull();
+        owner.Path.ShouldBe( "AppIdentity:Local" );
+        m.Features.TryGetSlot( "ckey" ).ShouldNotBeNull().Value.ShouldBe( "true" );
+        m.Features["Metrics"].Value.ShouldBe( "false" );
+
+        // The owner reads a slot from the party (the anchor), with the "Defaults" above it.
+        var e = (EndpointModel?)ConfigurationModelReader.TryRead( ConfigurationModelDescription.Get( typeof( EndpointModel ) ),
+                                                                   owner,
+                                                                   "HttpEndpoint",
+                                                                   c,
+                                                                   allowDefaults: true );
+        e.ShouldNotBeNull().Urls.ShouldBe( ["c"] );
+        e.Port.ShouldBe( 8080 );
+        // A slot that is "true" takes the "Defaults" (here, the model's defaults: no "CKey" in the "Defaults").
+        ConfigurationModelReader.TryRead<EndpointModel>( owner, "CKey", c, allowDefaults: true, out var k ).ShouldBeTrue();
+        k.ShouldNotBeNull().Port.ShouldBe( 80 );
+
+        // A model without section: empty slots whose owner is the (missing) section, with its lookup parents.
+        ConfigurationModelReader.TryRead<PartyModel>( root, "Tenant", c, allowDefaults: false, out var none ).ShouldBeTrue();
+        none.ShouldNotBeNull().Features.Count.ShouldBe( 0 );
+        none.Features.Owner.ShouldNotBeNull().Path.ShouldBe( "AppIdentity:Tenant" );
+        Errors( c ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void the_defaults_are_pulled_from_the_ancestors_of_the_anchor_by_the_rules_of_the_kinds()
+    {
+        var root = Root( """
+            {
+              "Defaults": { "HttpEndpoint": { "Urls": ["a", "b"], "Thing": true, "Port": 1 } },
+              "Tenants": {
+                "Acme": {
+                  "Defaults": { "HttpEndpoint": { "Port": 2 } },
+                  "Local": { "HttpEndpoint": { "Urls": ["c"] } }
+                }
+              },
+              "Local": { "HttpEndpoint": { "Urls": ["c"] } }
+            }
+            """ );
+        var tenantParty = root.GetRequiredSection( "Tenants:Acme:Local" );
+        ConfigurationModelReader.GetLayers( tenantParty, "HttpEndpoint", allowDefaults: true )
+                                .Select( l => l?.Path )
+                                .ShouldBe( ["AppIdentity:Tenants:Acme:Local:HttpEndpoint", "AppIdentity:Tenants:Acme:Defaults:HttpEndpoint", "AppIdentity:Defaults:HttpEndpoint"] );
+        var c = Collector();
+        // A list is taken whole from the nearest layer, a value from the nearest layer, key by key.
+        ConfigurationModelReader.TryRead<EndpointModel>( tenantParty, "HttpEndpoint", c, allowDefaults: true, out var m ).ShouldBeTrue();
+        m.ShouldNotBeNull().Urls.ShouldBe( ["c"] );
+        m.Thing.ShouldBeTrue();
+        m.Port.ShouldBe( 2 );
+
+        // Without the defaults: the own section only.
+        ConfigurationModelReader.TryRead<EndpointModel>( tenantParty, "HttpEndpoint", c, allowDefaults: false, out m ).ShouldBeTrue();
+        m.ShouldNotBeNull().Thing.ShouldBeFalse();
+        m.Port.ShouldBe( 80 );
+
+        // The anchor's own "Defaults" is not above its keys: reading the root party from "AppIdentity" finds nothing above.
+        ConfigurationModelReader.GetLayers( root, "Local:HttpEndpoint", allowDefaults: true ).Count.ShouldBe( 1 );
+
+        // The raw value: the nearest layer and where it has been found.
+        ConfigurationModelReader.ReadKey( tenantParty, "HttpEndpoint:Thing", allowDefaults: true ).ShouldBe( ("true", "AppIdentity:Defaults:HttpEndpoint:Thing") );
+        ConfigurationModelReader.ReadKey( tenantParty, "HttpEndpoint:Thing", allowDefaults: false ).ShouldBe( (null, null) );
+        ConfigurationModelReader.ReadKey( tenantParty, "HttpEndpoint", allowDefaults: true ).ShouldBe( (null, "AppIdentity:Tenants:Acme:Local:HttpEndpoint") );
+        Errors( c ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void the_own_section_is_checked_the_defaults_are_checked_by_the_accesses()
+    {
+        var root = Root( """
+            {
+              "Defaults": {
+                "HttpEndpoint": { "Urls": ["a", "b"], "Thing": true, "Typo": 1, "Passkey": { "RpId": "example.com", "Nope": 2 } },
+                "Unknown": { "X": 1 },
+                "Flag": true
+              },
+              "Local": { "HttpEndpoint": { "Urls": ["c"], "Port": 3 } },
+              "Other": { "HttpEndpoint": { "Urls": ["d"], "Bad": 4 } }
+            }
+            """ );
+        var tracker = new ConfigurationAccessTracker();
+        var c = Collector();
+        // An unknown key of a "Defaults" is no error of the reading.
+        ConfigurationModelReader.TryRead<EndpointModel>( root.GetSection( "Local" ), "HttpEndpoint", c, allowDefaults: true, out var m, tracker ).ShouldBeTrue();
+        m.ShouldNotBeNull().Passkey.ShouldNotBeNull().RpId.ShouldBe( "example.com" );
+        Errors( c ).ShouldBeEmpty();
+        // An unknown key of the own section is.
+        ConfigurationModelReader.TryRead<EndpointModel>( root.GetSection( "Other" ), "HttpEndpoint", c, allowDefaults: true, out _, tracker ).ShouldBeFalse();
+        Errors( c ).ShouldBe( ["Unknown key 'AppIdentity:Other:HttpEndpoint:Bad': the keys of 'AppIdentity:Other:HttpEndpoint' are Urls, Thing, Port, Passkey."] );
+
+        // At the end of the readings, once: the shadowed list, the unread keys, the keys that nobody pulled.
+        tracker.GetUnaccessedDefaults( root ).ShouldBe( ["AppIdentity:Defaults:HttpEndpoint:Urls:0",
+                                                         "AppIdentity:Defaults:HttpEndpoint:Urls:1",
+                                                         "AppIdentity:Defaults:HttpEndpoint:Typo",
+                                                         "AppIdentity:Defaults:HttpEndpoint:Passkey:Nope",
+                                                         "AppIdentity:Defaults:Unknown:X",
+                                                         "AppIdentity:Defaults:Flag"], ignoreOrder: true );
+        tracker.IsAccessed( "AppIdentity:Defaults:HttpEndpoint:Thing" ).ShouldBeTrue();
+
+        // A raw read accesses its value.
+        ConfigurationModelReader.ReadKey( root.GetSection( "Local" ), "Flag", allowDefaults: true, tracker ).ShouldBe( ("true", "AppIdentity:Defaults:Flag") );
+        tracker.GetUnaccessedDefaults( root ).ShouldNotContain( "AppIdentity:Defaults:Flag" );
+
+        // A list taken whole accesses its items.
+        var other = Root( """{ "Defaults": { "HttpEndpoint": { "Urls": ["a", "b"] } } }""" );
+        var t2 = new ConfigurationAccessTracker();
+        ConfigurationModelReader.TryRead<EndpointModel>( other.GetSection( "Local" ), "HttpEndpoint", c, allowDefaults: true, out m, t2 ).ShouldBeTrue();
+        m.ShouldNotBeNull().Urls.ShouldBe( ["a", "b"] );
+        t2.GetUnaccessedDefaults( other ).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void a_NoDefaults_value_in_a_Defaults_is_an_error()
+    {
+        // The public URL is one party's: a "Defaults" can't set it.
+        var root = Root( """{ "Defaults": { "Local": { "PublicUrl": "https://example.com" } }, "Tenants": { "Acme": { "DomainName": "X" } } }""" );
+        var c = Collector();
+        ConfigurationModelReader.TryRead<PartyModel>( root.GetSection( "Tenants:Acme" ), "Local", c, allowDefaults: true, out _ ).ShouldBeFalse();
+        Errors( c ).ShouldHaveSingleItem().ShouldContain( "'PublicUrl' is read on its owner's own section only" );
+    }
+
+    [Test]
+    public void the_slots_declaration_is_checked()
+    {
+        ConfigurationModelDescription.TryGet( typeof( BadSlotsTypeModel ), out _, out var error ).ShouldBeFalse();
+        error.ShouldContain( "must be a ConfigurationSlots decorated with [ConfigurationSlots( kinds )]" );
+        ConfigurationModelDescription.TryGet( typeof( UndeclaredSlotsModel ), out _, out error ).ShouldBeFalse();
+        error.ShouldContain( "must be a ConfigurationSlots decorated with [ConfigurationSlots( kinds )]" );
+        ConfigurationModelDescription.TryGet( typeof( TwoSlotsModel ), out _, out error ).ShouldBeFalse();
+        error.ShouldContain( "has 2 slots properties ('A', 'B'): a model has at most one." );
+        ConfigurationModelDescription.TryGet( typeof( DefaultsKeyModel ), out _, out error ).ShouldBeFalse();
+        error.ShouldContain( "\"Defaults\" is a reserved key" );
+    }
+
+    [Test]
+    public void the_JSON_Schema_of_a_model_with_slots()
+    {
+        var schema = ConfigurationModelSchema.ToJsonSchema( ConfigurationModelDescription.Get( typeof( PartyModel ) ) );
+        TestHelper.Monitor.Info( schema.ToJsonString() );
+        schema["x-ck-slots"]!.AsArray().Select( n => n!.GetValue<string>() ).ShouldBe( ["Party", "Local"] );
+        schema["additionalProperties"]!["type"]!.AsArray().Select( n => n!.GetValue<string>() ).ShouldBe( ["boolean", "object"] );
+        var props = schema["properties"]!.AsObject();
+        props.ContainsKey( "Features" ).ShouldBeFalse();
+        props["Defaults"]!["x-ck-defaults"]!.GetValue<bool>().ShouldBeTrue();
+        props["PublicUrl"]!["x-ck-noDefaults"]!.GetValue<bool>().ShouldBeTrue();
+        // A model without sections below it has no "Defaults".
+        var passkey = ConfigurationModelSchema.ToJsonSchema( ConfigurationModelDescription.Get( typeof( PasskeyModel ) ) );
+        passkey["properties"]!.AsObject().ContainsKey( "Defaults" ).ShouldBeFalse();
+        passkey["additionalProperties"]!.GetValue<bool>().ShouldBeFalse();
+    }
+}

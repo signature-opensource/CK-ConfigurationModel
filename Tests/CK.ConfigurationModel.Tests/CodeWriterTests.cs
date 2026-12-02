@@ -102,6 +102,34 @@ public class CodeWriterTests
         m.Extra.ShouldBe( 4 );
     }
 
+    [Test]
+    public void the_generated_description_has_the_slots()
+    {
+        var workspace = CodeWorkspace.Create();
+        workspace.EnsureAssemblyReference( typeof( PartyModel ) );
+        workspace.EnsureAssemblyReference( typeof( ConfigurationModelDescription ) );
+        workspace.EnsureAssemblyReference( typeof( ImmutableConfigurationSection ) );
+        workspace.EnsureAssemblyReference( typeof( Microsoft.Extensions.Configuration.IConfigurationSection ) );
+        workspace.EnsureAssemblyReference( typeof( System.Collections.Immutable.ImmutableArray ) );
+        var host = workspace.Global.FindOrCreateNamespace( "CK._g" ).CreateType( "public static class Host" );
+        var writer = new ConfigurationModelCodeWriter( host );
+        writer.TryGetDescription( TestHelper.Monitor, typeof( PartyModel ), out var party ).ShouldBeTrue();
+        host.Append( "public static global::CK.Core.ConfigurationModelDescription Party => " ).Append( party! ).Append( ";" ).NewLine();
+
+        var path = Path.Combine( TestHelper.TestProjectFolder, "bin", "Generated", $"CodeWriter{Guid.NewGuid():N}.dll" );
+        Directory.CreateDirectory( Path.GetDirectoryName( path )! );
+        var r = new CK.CodeGen.CodeGenerator( CodeWorkspace.Factory ).Generate( workspace, path, skipCompilation: false, loader: Assembly.LoadFrom );
+        r.LogResult( TestHelper.Monitor );
+        r.Success.ShouldBeTrue();
+        var d = (ConfigurationModelDescription)r.Assembly!.GetType( "CK._g.Host" ).ShouldNotBeNull().GetProperty( "Party" )!.GetValue( null )!;
+        d.Slots.ShouldNotBeNull().SlotKinds.ShouldBe( ["Party", "Local"] );
+
+        var c = Collector();
+        var m = (PartyModel?)ConfigurationModelReader.TryRead( d, [Section( "Local", """{ "DefaultAssembly": "A", "HttpEndpoint": true }""" )], "Test:Local", c );
+        m.ShouldNotBeNull().DefaultAssembly.ShouldBe( "A" );
+        m.Features.Keys.ShouldBe( ["HttpEndpoint"] );
+    }
+
     public sealed class Holder
     {
         public static DerivedModel Instance { get; } = new DerivedModel { Name = "initial", Level = 1 };

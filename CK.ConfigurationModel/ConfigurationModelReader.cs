@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -7,14 +8,20 @@ namespace CK.Core;
 
 /// <summary>
 /// Reads a configuration model (see <see cref="IConfigurationModel"/>) from the layers of its section: the section
-/// itself, then the sections of the levels above it that hold defaults (the <c>"Defaults"</c> of the AppIdentity
-/// configuration), the nearest first.
+/// itself, then the sections that hold its defaults, the nearest first. With <c>allowDefaults</c>, the layers are found
+/// from an anchor (the section the caller reads from) and a path: <c>anchor:path</c>, then the <c>path</c> in the
+/// <c>"Defaults"</c> of each ancestor of the anchor, the nearest first (see <see cref="GetLayers"/>).
 /// <list type="bullet">
 ///   <item><b>Key by key:</b> each property is the value of the nearest layer that has its key; a nested model is read
 ///   key by key from the layers of its key; a dictionary entry by entry (the union of the entries of the layers), each
 ///   entry key by key; a list as a whole (the nearest layer that has it). A list of values also accepts a comma separated
 ///   string (as <c>ReadStringArray</c> of CK.Configuration).</item>
-///   <item><b>Every error is collected</b> in the <see cref="UserMessageCollector"/>: an unknown key (in any layer), a
+///   <item><b>The own section only is checked:</b> an unknown key of the section is a problem; an unread key of a layer above
+///   (a <c>"Defaults"</c>) is found by the <see cref="ConfigurationAccessTracker"/> at the end of the readings, once.
+///   <c>"Defaults"</c> is a reserved key at any level: never a model key, never unknown, never a slot.</item>
+///   <item><b>The slots</b> (<see cref="ConfigurationSlotsAttribute"/>) of a model receive the keys of its own section that it
+///   doesn't describe: they are not unknown, the owner of the model reads them.</item>
+///   <item><b>Every error is collected</b> in the <see cref="UserMessageCollector"/>: an unknown key of the section, a
 ///   missing required key, a value that can't be converted (the invariant culture), then the
 ///   <see cref="IConfigurationModel.Validate(IConfigurationValidationContext)"/> of the model.</item>
 ///   <item><b>Fail closed:</b> when an error has been collected, there is no model.</item>
@@ -99,7 +106,7 @@ public static class ConfigurationModelReader
         Throw.CheckNotNullArgument( collector );
         int errorCount = collector.ErrorCount;
         var reserved = reservedKeys != null ? new HashSet<string>( reservedKeys, StringComparer.OrdinalIgnoreCase ) : null;
-        var model = ReadModel( description, layers, path, new Reading( collector, lenient, compileView ), inCompile: false, reserved );
+        var model = ReadModel( description, layers, path, new Reading( collector, lenient, compileView ), inCompile: false, reserved, owner: layers.Count > 0 ? layers[0] : null );
         return collector.ErrorCount == errorCount ? model : null;
     }
 
@@ -126,15 +133,144 @@ public static class ConfigurationModelReader
         return o != null;
     }
 
+    /// <summary>
+    /// Reads a model from the section at <paramref name="path"/> below an anchor, by its description. With
+    /// <paramref name="allowDefaults"/>, the <c>"Defaults"</c> of the ancestors of the anchor complete it (see
+    /// <see cref="GetLayers"/>): <c>TryRead( d, party, "HttpEndpoint", ... )</c> finds <c>"Urls"</c> in
+    /// <c>"AppIdentity:Defaults:HttpEndpoint:Urls"</c> when the party is <c>"AppIdentity:Local"</c>.
+    /// </summary>
+    /// <param name="description">The model description.</param>
+    /// <param name="anchor">The section the caller reads from (with its lookup parents: the configuration of the host).</param>
+    /// <param name="path">The path of the model's section below the anchor.</param>
+    /// <param name="collector">The collector of the messages.</param>
+    /// <param name="allowDefaults">True to complete the section with the <c>"Defaults"</c> above the anchor.</param>
+    /// <param name="tracker">The tracker of the accesses, if any: the sections the values are taken from.</param>
+    /// <param name="reservedKeys">The keys of the section that are not the model's (the options of its owner): not unknown.</param>
+    /// <param name="lenient">See <see cref="TryRead(ConfigurationModelDescription, IReadOnlyList{ImmutableConfigurationSection?}, string, UserMessageCollector, IEnumerable{string}?, bool, bool)"/>.</param>
+    /// <param name="compileView">See <see cref="TryRead(ConfigurationModelDescription, IReadOnlyList{ImmutableConfigurationSection?}, string, UserMessageCollector, IEnumerable{string}?, bool, bool)"/>.</param>
+    /// <returns>The model, or null when an error has been collected.</returns>
+    public static object? TryRead( ConfigurationModelDescription description,
+                                   ImmutableConfigurationSection anchor,
+                                   string path,
+                                   UserMessageCollector collector,
+                                   bool allowDefaults,
+                                   ConfigurationAccessTracker? tracker = null,
+                                   IEnumerable<string>? reservedKeys = null,
+                                   bool lenient = false,
+                                   bool compileView = false )
+    {
+        Throw.CheckNotNullArgument( description );
+        Throw.CheckNotNullArgument( anchor );
+        Throw.CheckNotNullOrEmptyArgument( path );
+        Throw.CheckNotNullArgument( collector );
+        int errorCount = collector.ErrorCount;
+        var layers = GetLayers( anchor, path, allowDefaults );
+        var reserved = reservedKeys != null ? new HashSet<string>( reservedKeys, StringComparer.OrdinalIgnoreCase ) : null;
+        var model = ReadModel( description,
+                               layers,
+                               ConfigurationPath.Combine( anchor.Path, path ),
+                               new Reading( collector, lenient, compileView, tracker ),
+                               inCompile: false,
+                               reserved,
+                               owner: layers[0] ?? anchor.GetSection( path ) );
+        return collector.ErrorCount == errorCount ? model : null;
+    }
+
+    /// <summary>
+    /// Reads a model from the section at <paramref name="path"/> below an anchor (see
+    /// <see cref="TryRead(ConfigurationModelDescription, ImmutableConfigurationSection, string, UserMessageCollector, bool, ConfigurationAccessTracker?, IEnumerable{string}?, bool, bool)"/>).
+    /// Its description is built by reflection (<see cref="ConfigurationModelDescription.Get(Type)"/>): for the tools and the tests.
+    /// </summary>
+    /// <typeparam name="T">The model type.</typeparam>
+    /// <param name="anchor">The section the caller reads from.</param>
+    /// <param name="path">The path of the model's section below the anchor.</param>
+    /// <param name="collector">The collector of the messages.</param>
+    /// <param name="allowDefaults">True to complete the section with the <c>"Defaults"</c> above the anchor.</param>
+    /// <param name="model">The model, or null when an error has been collected.</param>
+    /// <param name="tracker">The tracker of the accesses, if any.</param>
+    /// <returns>True on success, false on error (the errors are in the collector).</returns>
+    public static bool TryRead<T>( ImmutableConfigurationSection anchor,
+                                   string path,
+                                   UserMessageCollector collector,
+                                   bool allowDefaults,
+                                   out T? model,
+                                   ConfigurationAccessTracker? tracker = null ) where T : class
+    {
+        var o = TryRead( ConfigurationModelDescription.Get( typeof( T ) ), anchor, path, collector, allowDefaults, tracker );
+        model = (T?)o;
+        return o != null;
+    }
+
+    /// <summary>
+    /// Gets the layers of the section at <paramref name="path"/> below an anchor: the section itself (null when it
+    /// doesn't exist), then, with <paramref name="allowDefaults"/>, the <paramref name="path"/> in the
+    /// <see cref="ConfigurationSectionExtension.DefaultsKey"/> section of each ancestor of the anchor that has it, the
+    /// nearest first (as <see cref="ConfigurationSectionExtension.TryResolveSection(ImmutableConfigurationSection, string)"/>:
+    /// the "Defaults" of the anchor itself holds the defaults of the sections below it, not of the anchor's keys).
+    /// </summary>
+    /// <param name="anchor">The section the caller reads from.</param>
+    /// <param name="path">The path below the anchor.</param>
+    /// <param name="allowDefaults">False to get the section only.</param>
+    /// <returns>The layers: the first one is the section (or null), the others are not null.</returns>
+    public static IReadOnlyList<ImmutableConfigurationSection?> GetLayers( ImmutableConfigurationSection anchor, string path, bool allowDefaults )
+    {
+        Throw.CheckNotNullArgument( anchor );
+        Throw.CheckNotNullOrEmptyArgument( path );
+        var layers = new List<ImmutableConfigurationSection?> { anchor.TryGetSection( path ) };
+        if( allowDefaults )
+        {
+            // From the root down: reversed, the nearest first.
+            var above = new List<ImmutableConfigurationSection>();
+            foreach( var (defaults, distance) in anchor.LookupAllSectionWithDistance( ConfigurationSectionExtension.DefaultsKey ) )
+            {
+                if( distance > 0 && defaults.TryGetSection( path ) is { } found ) above.Add( found );
+            }
+            for( int i = above.Count - 1; i >= 0; --i ) layers.Add( above[i] );
+        }
+        return layers;
+    }
+
+    /// <summary>
+    /// Reads a raw value at <paramref name="path"/> below an anchor: the nearest layer that has it (see <see cref="GetLayers"/>).
+    /// The section that holds it is accessed for the <paramref name="tracker"/>.
+    /// </summary>
+    /// <param name="anchor">The section the caller reads from.</param>
+    /// <param name="path">The path below the anchor.</param>
+    /// <param name="allowDefaults">True to look up the <c>"Defaults"</c> above the anchor.</param>
+    /// <param name="tracker">The tracker of the accesses, if any.</param>
+    /// <returns>
+    /// The value (null when no layer has the path, or when the nearest one is a section) and the path where it has been found
+    /// (null when no layer has it).
+    /// </returns>
+    public static (string? Value, string? Path) ReadKey( ImmutableConfigurationSection anchor,
+                                                         string path,
+                                                         bool allowDefaults,
+                                                         ConfigurationAccessTracker? tracker = null )
+    {
+        foreach( var layer in GetLayers( anchor, path, allowDefaults ) )
+        {
+            if( layer == null ) continue;
+            tracker?.Track( layer );
+            return (layer.Value, layer.Path);
+        }
+        return (null, null);
+    }
+
     // The collector of a reading: a problem that the reader can default is a warning when the reading is lenient.
     sealed class Reading
     {
-        public Reading( UserMessageCollector collector, bool lenient, bool compileView )
+        public Reading( UserMessageCollector collector, bool lenient, bool compileView, ConfigurationAccessTracker? tracker = null )
         {
             Collector = collector;
             Lenient = lenient;
             CompileView = compileView;
+            Tracker = tracker;
         }
+
+        public ConfigurationAccessTracker? Tracker { get; }
+
+        // The section a value is taken from.
+        public void Track( ImmutableConfigurationSection s ) => Tracker?.Track( s );
 
         public UserMessageCollector Collector { get; }
 
@@ -161,19 +297,31 @@ public static class ConfigurationModelReader
                               string path,
                               Reading collector,
                               bool inCompile,
-                              HashSet<string>? reservedKeys = null )
+                              HashSet<string>? reservedKeys = null,
+                              ImmutableConfigurationSection? owner = null )
     {
         int errorCount = collector.ErrorCount;
-        // An unknown key in any layer is an error: a misspelled key is never silent.
-        foreach( var layer in layers )
+        // An unknown key of the own section is a problem: a misspelled key is never silent. The keys of the layers above
+        // (a "Defaults") are checked by the tracker of the accesses, once, at the end of the readings. "Defaults" is
+        // reserved; the undescribed keys are the slots of a model that has slots.
+        var slots = d.Slots;
+        List<ImmutableConfigurationSection>? slotSections = slots != null ? new() : null;
+        var own = layers.Count > 0 ? layers[0] : null;
+        if( own != null )
         {
-            if( layer == null ) continue;
-            foreach( var c in layer.GetChildren() )
+            foreach( var c in own.GetChildren() )
             {
-                if( d.Find( c.Key ) == null && reservedKeys?.Contains( c.Key ) != true )
+                if( d.Find( c.Key ) != null
+                    || reservedKeys?.Contains( c.Key ) == true
+                    || c.Key.Equals( ConfigurationSectionExtension.DefaultsKey, StringComparison.OrdinalIgnoreCase ) )
+                {
+                    continue;
+                }
+                if( slotSections != null ) slotSections.Add( c );
+                else
                 {
                     var keys = string.Join( ", ", d.Properties.Select( p => p.Name ) );
-                    collector.Problem( $"Unknown key '{c.Path}': the keys of '{layer.Path}' are {(keys.Length > 0 ? keys : "none")}." );
+                    collector.Problem( $"Unknown key '{c.Path}': the keys of '{own.Path}' are {(keys.Length > 0 ? keys : "none")}." );
                 }
             }
         }
@@ -181,6 +329,12 @@ public static class ConfigurationModelReader
         for( int i = 0; i < d.Properties.Length; i++ )
         {
             var p = d.Properties[i];
+            if( p.Kind == ConfigurationPropertyKind.Slots )
+            {
+                // The slots are the structure of the model: set in every view, the owner reads them.
+                values.Set( i, new ConfigurationSlots( owner ?? own, slotSections! ) );
+                continue;
+            }
             var sub = layers.Select( l => l?.TryGetSection( p.Name ) ).ToArray();
             // A property read on the owner's own section only: a value in a level above is an error.
             if( p.IsNoDefaults && sub.Length > 1 )
@@ -215,6 +369,7 @@ public static class ConfigurationModelReader
             {
                 case ConfigurationPropertyKind.Value:
                     if( nearest == null ) break;
+                    collector.Track( nearest );
                     if( TryReadValue( nearest, p.ValueType!, collector, out var v ) ) values.Set( i, v );
                     continue;
                 case ConfigurationPropertyKind.Model:
@@ -224,6 +379,8 @@ public static class ConfigurationModelReader
                     continue;
                 case ConfigurationPropertyKind.List:
                     if( nearest == null ) break;
+                    // A list is taken whole: its items are accessed.
+                    collector.Track( nearest );
                     var items = ReadList( p, nearest, collector );
                     if( items != null ) values.Set( i, p.CreateCollection!( items ) );
                     continue;
@@ -234,6 +391,7 @@ public static class ConfigurationModelReader
                     continue;
                 case ConfigurationPropertyKind.Opaque:
                     if( nearest == null ) break;
+                    collector.Track( nearest );
                     values.Set( i, nearest );
                     continue;
             }
@@ -333,9 +491,13 @@ public static class ConfigurationModelReader
                 result.Add( new KeyValuePair<string, object?>( name, m ) );
             }
             // A value: the one of the nearest layer.
-            else if( TryReadValue( nearest, p.ValueType!, collector, out var v ) )
+            else
             {
-                result.Add( new KeyValuePair<string, object?>( name, v ) );
+                collector.Track( nearest );
+                if( TryReadValue( nearest, p.ValueType!, collector, out var v ) )
+                {
+                    result.Add( new KeyValuePair<string, object?>( name, v ) );
+                }
             }
         }
         return result;

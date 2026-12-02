@@ -148,7 +148,11 @@ public sealed class ConfigurationModelCodeWriter
                         .Append( ", " ).Append( Literal( p.SchemaUri ) ).Append( ", " ).Append( Literal( p.Documentation ) )
                         // The default value is for the JSON Schema of the tools (built by reflection): not at run time.
                         .Append( ", " ).Append( createCollection )
-                        .Append( p.IsNoDefaults ? ", isNoDefaults: true" : "" ).Append( " )" );
+                        .Append( p.IsNoDefaults ? ", isNoDefaults: true" : "" )
+                        .Append( p.Kind == ConfigurationPropertyKind.Slots
+                                    ? $", slotKinds: new string[] {{ {string.Join( ", ", p.SlotKinds.Select( k => Literal( k ) ) )} }}"
+                                    : "" )
+                        .Append( " )" );
         }
         create.Append( "return m; }" );
         c.Append( create.ToString() ).NewLine()

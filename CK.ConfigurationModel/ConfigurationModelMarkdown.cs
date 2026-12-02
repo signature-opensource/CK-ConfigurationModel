@@ -57,6 +57,13 @@ public static class ConfigurationModelMarkdown
     static string Format( ConfigurationPropertyDescription p, object? value )
     {
         // A handle shows the name of its secret; a value of a secret type is never written, declared or not.
+        // The slots: their keys, a disabled one marked.
+        if( value is ConfigurationSlots slots )
+        {
+            return slots.Count == 0
+                    ? "*(none)*"
+                    : string.Join( ", ", slots.Keys.Select( k => slots.TryGetSlot( k )!.Value is "false" or "False" ? $"`{k}` (off)" : $"`{k}`" ) );
+        }
         if( value is ConfigurationSecretValue secret ) return secret.SecretName != null ? $"`$SECRET:{secret.SecretName}`" : "*(secret)*";
         if( p.IsSecret ) return value == null ? "*(none)*" : "*(secret)*";
         // A nested model (or a list or a dictionary of them) is written as JSON: never when it holds a secret.

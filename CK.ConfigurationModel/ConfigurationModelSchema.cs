@@ -11,6 +11,11 @@ namespace CK.Core;
 /// <list type="bullet">
 ///   <item>A model is an object schema: its properties, <c>required</c>, <c>additionalProperties: false</c> (an unknown key
 ///   is an error), its documentation in <c>description</c>. A nested model is a <c>$ref</c> to its <c>$defs</c>.</item>
+///   <item>A model with slots (<see cref="ConfigurationSlotsAttribute"/>) accepts any other key (<c>additionalProperties</c>
+///   is a slot: <c>true</c>, <c>false</c> or an object) and declares the kinds of its slots in <c>x-ck-slots</c>: the
+///   slots are checked by their owner (the configurable types of these kinds), the slots property is no key.</item>
+///   <item>A model whose section has sections below it (<see cref="ConfigurationModelDescription.CanHaveDefaults"/>) accepts a
+///   <c>"Defaults"</c> object (<c>x-ck-defaults</c>): the bag of the defaults of the sections below, not described.</item>
 ///   <item>A value: <c>string</c>, <c>boolean</c>, <c>integer</c>, <c>number</c>; an enum lists its names; a <c>Guid</c>
 ///   and an <c>Uri</c> are strings of format <c>uuid</c> and <c>uri</c>; a <c>TimeSpan</c> a string with
 ///   <c>x-ck-format: "timespan"</c> (the .NET constant format: <c>"00:05:00"</c>, <c>"1.00:00:00"</c>; the <c>duration</c>
@@ -61,6 +66,7 @@ public static class ConfigurationModelSchema
         var required = new JsonArray();
         foreach( var p in d.Properties )
         {
+            if( p.Kind == ConfigurationPropertyKind.Slots ) continue;
             var s = WriteProperty( p, defs );
             if( p.Documentation != null ) s["description"] = p.Documentation;
             if( p.DefaultValue != null ) s["default"] = ToJson( p.DefaultValue );
@@ -71,9 +77,28 @@ public static class ConfigurationModelSchema
             properties[p.Name] = s;
             if( p.IsRequired ) required.Add( p.Name );
         }
+        if( d.CanHaveDefaults )
+        {
+            properties[ConfigurationSectionExtension.DefaultsKey] = new JsonObject
+            {
+                ["type"] = "object",
+                ["description"] = "The defaults of the sections below: a key is looked up in its section, then in the \"Defaults\" of its ancestors (the nearest wins).",
+                ["x-ck-defaults"] = true
+            };
+        }
         o["properties"] = properties;
         if( required.Count > 0 ) o["required"] = required;
-        o["additionalProperties"] = false;
+        if( d.Slots is { } slots )
+        {
+            o["additionalProperties"] = new JsonObject { ["type"] = new JsonArray( "boolean", "object" ) };
+            var kinds = new JsonArray();
+            foreach( var k in slots.SlotKinds ) kinds.Add( k );
+            o["x-ck-slots"] = kinds;
+        }
+        else
+        {
+            o["additionalProperties"] = false;
+        }
         return o;
     }
 

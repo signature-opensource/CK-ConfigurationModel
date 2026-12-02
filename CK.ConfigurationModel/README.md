@@ -38,6 +38,9 @@ public sealed class PasskeyConfiguration : IConfigurationModel
   a nested model, a list (an array, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `IEnumerable<T>`) of values or models,
   a dictionary by name of models or of values (`IReadOnlyDictionary<string, T>`, `IDictionary`, `Dictionary`), or an opaque
   `IConfiguration` (its consumer reads it; `[ConfigurationSchema( uri )]` names the JSON Schema that describes it).
+- **The slots** (see [The slots](#the-slots)): one `ConfigurationSlots` property decorated with `[ConfigurationSlots( kinds )]`
+  receives the keys that the model doesn't describe.
+- **`"Defaults"` is reserved** at any level: no property can be named so (see [The "Defaults"](#the-defaults)).
 - **The metadata** are attributes of the properties (CK.Abstractions): the level, `[Compile]`, `[Init]` (the
   default) or `[Run]`, then `[ConfigurationPerDeployment]` (each deployment writes the value).
   `GetSecretPaths()` and `GetPerDeploymentPaths()` of a description give their paths in the section of the model
@@ -71,16 +74,18 @@ A project that declares a model needs nothing but this package (no analyzer, no 
 ## Reading a model
 
 [`ConfigurationModelReader.TryRead`](ConfigurationModelReader.cs) reads a model, by its description (`TryRead<T>`
-describes `T` by reflection: the tools and the tests), from the **layers** of its section: the
-section itself, then the sections of the levels above it that hold defaults (the `"Defaults"` of the AppIdentity
-configuration), the nearest first.
+describes `T` by reflection: the tools and the tests), from the **layers** of its section: the section itself, then the
+sections that hold its defaults, the nearest first. The layers are given, or found from an **anchor** (see
+[The "Defaults"](#the-defaults)).
 
 - **Key by key:** each property is the value of the nearest layer that has its key; a nested model key by key from the
   layers of its key; a dictionary entry by entry (the union of the entries of the layers: a model key by key, a value
   from the nearest layer); a list as a whole. A list of
   values also accepts a comma separated string.
 - **The reserved keys** (the options of the owner of the model, keys of the same section) are not unknown keys.
-- **Every error is collected** in the `UserMessageCollector` (CK.Globalization): an unknown key in any layer, a missing
+- **The own section only is checked:** an unknown key of the section is a problem; a key of a layer above (a
+  `"Defaults"`) that nobody reads is found by the access tracker, once, at the end of the readings.
+- **Every error is collected** in the `UserMessageCollector` (CK.Globalization): an unknown key of the section, a missing
   required key, a value that can't be converted (the invariant culture: `"00:05:00"`, `"1.00:00:00"` for a `TimeSpan`),
   then `Validate` of every model (the root, a nested model, an item of a list, an entry of a dictionary), once its keys
   are read without error.
@@ -93,6 +98,51 @@ configuration), the nearest first.
 
 Outside DI (at build time, in a tool), a collector is
 `new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), culture ) )`.
+
+## The slots
+
+A model that owns components (a party and its features, a client and its client features) declares its **slots**:
+
+```csharp
+public sealed class LocalPartyConfiguration : IConfigurationModel
+{
+    [ConfigurationNoDefaults]
+    public Uri? PublicUrl { get; init; }
+
+    [ConfigurationSlots( "Party", "Local" )]
+    public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
+}
+```
+
+- The reader puts in the [`ConfigurationSlots`](ConfigurationSlots.cs) the keys of the model's own section that the model
+  doesn't describe (not `"Defaults"`, not the reserved keys): they are not unknown keys. A slot is `true`, `false` or a
+  section. The slots property is no key (`Find` doesn't return it); a model has at most one.
+- The model doesn't read its slots: its **owner** does, with the model of the configurable type whose kind and key
+  (`IConfigurableTypeAttribute.SlotKind`, `SlotKey`, CK.Abstractions) fill the slot. `ConfigurationSlots.Owner` is the
+  model's own section: the anchor of these readings, so that a slot finds its `"Defaults"`.
+- The kinds are declared (`ConfigurationPropertyDescription.SlotKinds`): any reader can check a slot key against the
+  configurable types of the set, without knowing the owner.
+
+## The "Defaults"
+
+`"Defaults"` is a reserved key at any level: a bag of values that the sections below it pull, to avoid repeating them.
+It is not modeled: a value is looked up where a section is read.
+
+- **The anchor:** `TryRead( description, anchor, path, collector, allowDefaults: true )` reads the section `anchor:path`,
+  then the `path` in the `"Defaults"` of each ancestor of the anchor, the nearest first
+  ([`GetLayers`](ConfigurationModelReader.cs)). The party `"AppIdentity:Local"` reads its feature `"HttpEndpoint"` and
+  finds `"AppIdentity:Defaults:HttpEndpoint:Urls"`. The `"Defaults"` of the anchor itself holds the defaults of the
+  sections below it, not of the anchor's own keys.
+- **The rules are the reader's:** a value is the nearest one, a list is taken whole from the nearest layer
+  (`"Urls": ["c"]` on the party hides `"Urls": ["a", "b"]` of the `"Defaults"`), a nested model and a dictionary are read
+  key by key, a `[ConfigurationNoDefaults]` property is read on the own section only (a value in a `"Defaults"` is an
+  error).
+- **A raw value:** `ReadKey( anchor, path, allowDefaults )` returns the value and the path where it has been found.
+- **The accesses:** a [`ConfigurationAccessTracker`](ConfigurationAccessTracker.cs) given to the readings records the
+  sections the values are taken from (a list taken whole: its items; a value hidden by a nearer one is not accessed). At
+  the end of the readings, `GetUnaccessedDefaults( root )` gives the values of the `"Defaults"` (at any level) that
+  nobody read, once: a misspelled key, a component that nobody pulls, a value that every section overrides. Their owner
+  reports them (the reader reports the unknown keys of the own section only).
 
 ## The configuration of a type
 
@@ -127,7 +177,9 @@ for the App builder (it declares them: a `"$LOCK"` can restrict them) and for th
 ## The JSON Schema
 
 [`ConfigurationModelSchema.ToJsonSchema`](ConfigurationModelSchema.cs) writes a description as a JSON Schema (2020-12):
-an object per model (`required`, `additionalProperties: false`, `description`), the nested models in `$defs`, the lists
+an object per model (`required`, `additionalProperties: false`, `description`; a model with slots accepts any other key,
+`true`, `false` or an object, and lists its kinds in `x-ck-slots`; a model whose section has sections below it accepts a
+`"Defaults"` object, `x-ck-defaults`), the nested models in `$defs`, the lists
 as arrays (a list of values also accepts a string), the dictionaries as objects of models or of values
 (`additionalProperties`), an opaque property as a
 `$ref` to its schema, the default value of a basic value as its `default`. The CK vocabulary (annotations): `x-ck-level` (when not `Init`), `x-ck-secret`,
@@ -138,5 +190,5 @@ as arrays (a list of values also accepts a string), the dictionaries as objects 
 
 [`ConfigurationModelMarkdown.AppendTable`](ConfigurationModelMarkdown.cs) writes a model instance as a Markdown table,
 one row per property: its value, `*(default)*` when the configuration doesn't write the key (the written keys are
-given), `*(secret)*` for a secret (its value is never written). It reads the instance by reflection: it is for the tools
+given), `*(secret)*` for a secret (its value is never written), the keys of the slots (a disabled one marked `(off)`). It reads the instance by reflection: it is for the tools
 and the App builder (the `architecture.md` of a host), not for the run time.
