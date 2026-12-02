@@ -364,6 +364,18 @@ public sealed class EndpointModel : IConfigurationModel
 }
 
 /// <summary>
+/// A singleton that has a party: its "Local" may be absent.
+/// </summary>
+public sealed class HostModel : IConfigurationModel
+{
+    public string? Name { get; init; }
+
+    public PartyModel? Local { get; init; }
+
+    public EndpointModel? Endpoint { get; init; }
+}
+
+/// <summary>
 /// [ConfigurationSlots] on a property that is not a ConfigurationSlots.
 /// </summary>
 public sealed class BadSlotsTypeModel : IConfigurationModel

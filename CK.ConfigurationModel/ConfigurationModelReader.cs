@@ -373,8 +373,12 @@ public static class ConfigurationModelReader
                     if( TryReadValue( nearest, p.ValueType!, collector, out var v ) ) values.Set( i, v );
                     continue;
                 case ConfigurationPropertyKind.Model:
-                    if( nearest == null ) break;
-                    var m = ReadModel( p.Model!, sub, propertyPath, collector, isCompile );
+                    // The owner of the slots of a nested model is its own section, even missing (with its lookup
+                    // parents): the anchor of the readings of its slots, that pull the "Defaults" above it. So a nested
+                    // model that has slots is read without its section (a party without keys still has its features).
+                    var nestedOwner = sub[0] ?? (own != null && p.Model!.Slots != null ? own.GetSection( p.Name ) : null);
+                    if( nearest == null && (nestedOwner == null || p.Model!.Slots == null) ) break;
+                    var m = ReadModel( p.Model!, sub, nearest?.Path ?? nestedOwner!.Path, collector, isCompile, owner: nestedOwner );
                     if( m != null ) values.Set( i, m );
                     continue;
                 case ConfigurationPropertyKind.List:

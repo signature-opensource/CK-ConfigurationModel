@@ -120,6 +120,9 @@ public sealed class LocalPartyConfiguration : IConfigurationModel
 - The model doesn't read its slots: its **owner** does, with the model of the configurable type whose kind and key
   (`IConfigurableTypeAttribute.SlotKind`, `SlotKey`, CK.Abstractions) fill the slot. `ConfigurationSlots.Owner` is the
   model's own section: the anchor of these readings, so that a slot finds its `"Defaults"`.
+- A nested model that has slots is read even when its section is missing (`"AppIdentity"` without `"Local"`): its
+  `Owner` is the missing section, with its lookup parents, so a party without keys still pulls its features from the
+  `"Defaults"` above it. A nested model without slots and without section keeps its initializer.
 - The kinds are declared (`ConfigurationPropertyDescription.SlotKinds`): any reader can check a slot key against the
   configurable types of the set, without knowing the owner.
 

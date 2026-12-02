@@ -65,6 +65,24 @@ public class SlotsAndDefaultsTests
     }
 
     [Test]
+    public void a_nested_model_with_slots_is_read_without_its_section()
+    {
+        // The slots' owner is the anchor of the readings of the slots: a party without section still pulls the "Defaults".
+        var root = Root( """{ "Name": "Back", "Defaults": { "HttpEndpoint": { "Port": 8080 } } }""" );
+        var c = Collector();
+        ConfigurationModelReader.TryRead<HostModel>( [root], "AppIdentity", c, out var host ).ShouldBeTrue( string.Join( ", ", Errors( c ) ) );
+        var local = host.ShouldNotBeNull().Local.ShouldNotBeNull();
+        local.Features.Count.ShouldBe( 0 );
+        var owner = local.Features.Owner.ShouldNotBeNull();
+        owner.Path.ShouldBe( "AppIdentity:Local" );
+        ConfigurationModelReader.TryRead<EndpointModel>( owner, "HttpEndpoint", c, allowDefaults: true, out var e ).ShouldBeTrue();
+        e.ShouldNotBeNull().Port.ShouldBe( 8080 );
+        // A nested model without slots and without section keeps its initializer.
+        host.Endpoint.ShouldBeNull();
+        Errors( c ).ShouldBeEmpty();
+    }
+
+    [Test]
     public void the_defaults_are_pulled_from_the_ancestors_of_the_anchor_by_the_rules_of_the_kinds()
     {
         var root = Root( """
