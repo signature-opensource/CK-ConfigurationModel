@@ -5,6 +5,6 @@
   <ItemGroup>
     <PackageReference Include="CK.Abstractions" Version="33.0.0-0.uc.4.ci.4" />
     <PackageReference Include="CK.Configuration" Version="3.0.0-0.uc.2" />
-    <PackageReference Include="CK.Globalization" Version="8.0.0-0.uc.4.ci.64" />
+    <PackageReference Include="CK.Globalization" Version="8.0.0-0.uc.4.ci.65" />
   </ItemGroup>
 </Project>
