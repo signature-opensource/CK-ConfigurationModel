@@ -27,7 +27,7 @@ public sealed class ConfigurationAccessTracker
     /// Records that a value has been taken from a section: the section and everything below it are accessed.
     /// </summary>
     /// <param name="section">The section that has been read.</param>
-    public void Track( IConfigurationSection section )
+    public void Track( ImmutableConfigurationSection section )
     {
         Throw.CheckNotNullArgument( section );
         lock( _accessed ) _accessed.Add( section.Path );
@@ -59,14 +59,14 @@ public sealed class ConfigurationAccessTracker
     /// </summary>
     /// <param name="root">The section that contains the read sections and their "Defaults".</param>
     /// <returns>The paths of the values that nobody read.</returns>
-    public IReadOnlyList<string> GetUnaccessedDefaults( IConfigurationSection root )
+    public IReadOnlyList<string> GetUnaccessedDefaults( ImmutableConfigurationSection root )
     {
         Throw.CheckNotNullArgument( root );
         var result = new List<string>();
         Visit( root, inDefaults: false, isDefaults: false );
         return result;
 
-        void Visit( IConfigurationSection s, bool inDefaults, bool isDefaults )
+        void Visit( ImmutableConfigurationSection s, bool inDefaults, bool isDefaults )
         {
             bool hasChildren = false;
             foreach( var c in s.GetChildren() )

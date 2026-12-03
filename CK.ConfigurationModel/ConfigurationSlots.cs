@@ -19,7 +19,7 @@ namespace CK.Core;
 /// above the owner.
 /// </para>
 /// </summary>
-public sealed class ConfigurationSlots : IReadOnlyDictionary<string, IConfigurationSection>
+public sealed class ConfigurationSlots : IReadOnlyDictionary<string, ImmutableConfigurationSection>
 {
     readonly Dictionary<string, ImmutableConfigurationSection> _slots;
 
@@ -55,13 +55,13 @@ public sealed class ConfigurationSlots : IReadOnlyDictionary<string, IConfigurat
     public ImmutableConfigurationSection? TryGetSlot( string key ) => _slots.GetValueOrDefault( key );
 
     /// <inheritdoc />
-    public IConfigurationSection this[string key] => _slots[key];
+    public ImmutableConfigurationSection this[string key] => _slots[key];
 
     /// <inheritdoc />
     public IEnumerable<string> Keys => _slots.Keys;
 
     /// <inheritdoc />
-    public IEnumerable<IConfigurationSection> Values => _slots.Values;
+    public IEnumerable<ImmutableConfigurationSection> Values => _slots.Values;
 
     /// <inheritdoc />
     public int Count => _slots.Count;
@@ -70,7 +70,7 @@ public sealed class ConfigurationSlots : IReadOnlyDictionary<string, IConfigurat
     public bool ContainsKey( string key ) => _slots.ContainsKey( key );
 
     /// <inheritdoc />
-    public bool TryGetValue( string key, [MaybeNullWhen( false )] out IConfigurationSection value )
+    public bool TryGetValue( string key, [MaybeNullWhen( false )] out ImmutableConfigurationSection value )
     {
         if( _slots.TryGetValue( key, out var s ) )
         {
@@ -82,8 +82,7 @@ public sealed class ConfigurationSlots : IReadOnlyDictionary<string, IConfigurat
     }
 
     /// <inheritdoc />
-    public IEnumerator<KeyValuePair<string, IConfigurationSection>> GetEnumerator()
-        => _slots.Select( kv => new KeyValuePair<string, IConfigurationSection>( kv.Key, kv.Value ) ).GetEnumerator();
+    public IEnumerator<KeyValuePair<string, ImmutableConfigurationSection>> GetEnumerator() => _slots.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
