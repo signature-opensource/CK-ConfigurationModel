@@ -38,11 +38,12 @@ public sealed class PasskeyConfiguration : IConfigurationModel
   a nested model, a list (an array, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `IEnumerable<T>`) of values or models,
   a dictionary by name of models or of values (`IReadOnlyDictionary<string, T>`, `IDictionary`, `Dictionary`), or an opaque
   `IConfiguration` (its consumer reads it; `[ConfigurationSchema( uri )]` names the JSON Schema that describes it).
-- **The slots** (see [The slots](#the-slots)): one `ConfigurationSlots` property decorated with `[ConfigurationSlots( kinds )]`
+- **The slots** (see [The slots](#the-slots)): one `ConfigurationSlots` property decorated with `[ConfigurationSectionKinds( kinds )]`
   receives the keys that the model doesn't describe.
 - **The entries** (see [The entries](#the-entries)): one `IReadOnlyDictionary<string, TModel>` property decorated with
   `[ConfigurationEntries]` receives them instead, each one read as a `TModel` (a model has slots or entries).
-- **`"Defaults"` is reserved** at any level: no property can be named so (see [The "Defaults"](#the-defaults)).
+- **`"Defaults"` and `"SealedSection"` are reserved** at any level: no property can be named so (see
+  [The "Defaults"](#the-defaults) and [The sealed sections](#the-sealed-sections)).
 - **The metadata** are attributes of the properties (CK.Abstractions): the level, `[Compile]`, `[Init]` (the
   default) or `[Run]`, then `[ConfigurationPerDeployment]` (each deployment writes the value).
   `GetSecretPaths()` and `GetPerDeploymentPaths()` of a description give their paths in the section of the model
@@ -112,22 +113,22 @@ public sealed class LocalPartyConfiguration : IConfigurationModel
     [ConfigurationNoDefaults]
     public Uri? PublicUrl { get; init; }
 
-    [ConfigurationSlots( "Party", "Local" )]
+    [ConfigurationSectionKinds( "Party", "Local" )]
     public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
 }
 ```
 
 - The reader puts in the [`ConfigurationSlots`](ConfigurationSlots.cs) the keys of the model's own section that the model
-  doesn't describe (not `"Defaults"`, not the reserved keys): they are not unknown keys. A slot is `true`, `false` or a
+  doesn't describe (not `"Defaults"`, not `"SealedSection"`, not the reserved keys): they are not unknown keys. A slot is `true`, `false` or a
   section. The slots property is no key (`Find` doesn't return it); a model has at most one.
-- The model doesn't read its slots: its **owner** does, with the model of the configurable type whose kind and key
-  (`IConfigurableTypeAttribute.SlotKind`, `SlotKey`, CK.Abstractions) fill the slot. `ConfigurationSlots.Owner` is the
+- The model doesn't read its slots: its **owner** does, with the model of the configurable type whose parent section
+  kind and section key (`IConfigurableTypeAttribute.ParentSectionKind`, `SectionKey`, CK.Abstractions) fill the slot. `ConfigurationSlots.Owner` is the
   model's own section: the anchor of these readings, so that a slot finds its `"Defaults"`.
 - A nested model that has slots is read even when its section is missing (`"AppIdentity"` without `"Local"`): its
   `Owner` is the missing section, with its lookup parents, so a party without keys still pulls its features from the
   `"Defaults"` above it. A nested model without slots and without section keeps its initializer.
-- The kinds are declared (`ConfigurationPropertyDescription.SlotKinds`): any reader can check a slot key against the
-  configurable types of the set, without knowing the owner.
+- The section kinds are declared (`ConfigurationPropertyDescription.SectionKinds`): any reader can check a slot key
+  against the configurable types of the set, without knowing the owner.
 
 ## The entries
 
@@ -158,7 +159,7 @@ It is not modeled: a value is looked up where a section is read.
 
 - **The anchor:** `TryRead( description, anchor, path, collector, allowDefaults: true )` reads the section `anchor:path`,
   then the `path` in the `"Defaults"` of each ancestor of the anchor, the nearest first
-  ([`GetLayers`](ConfigurationModelReader.cs)). The party `"AppIdentity:Local"` reads its feature `"HttpEndpoint"` and
+  ([`GetSectionAndDefaults`](ConfigurationModelReader.cs)). The party `"AppIdentity:Local"` reads its feature `"HttpEndpoint"` and
   finds `"AppIdentity:Defaults:HttpEndpoint:Urls"`. The `"Defaults"` of the anchor itself holds the defaults of the
   sections below it, not of the anchor's own keys.
 - **The rules are the reader's:** a value is the nearest one, a list is taken whole from the nearest layer
@@ -171,6 +172,32 @@ It is not modeled: a value is looked up where a section is read.
   the end of the readings, `GetUnaccessedDefaults( root )` gives the values of the `"Defaults"` (at any level) that
   nobody read, once: a misspelled key, a component that nobody pulls, a value that every section overrides. Their owner
   reports them (the reader reports the unknown keys of the own section only).
+
+## The sealed sections
+
+`"SealedSection": true` seals a section: a nearer level can't redefine it. A section or a value at the same path in a
+nearer level (the own section, a nearer `"Defaults"`) is an error, a value included (below a sealed `"HttpEndpoint"`,
+`"HttpEndpoint": false` is an error: the declaration is final, its activation included); the farther levels still
+combine with it. Its target: what a `"Defaults"` seals, a dynamic party (the instance of an opened template, a tenant
+created at run time) can't change.
+
+```json
+"Defaults": {
+  "ObjectMixer": { "Assemblies": { "Default": "Acme.Mixers", "SealedSection": true } }
+}
+```
+
+- **One rule, checked by the reader** ([`CheckSealedSections`](ConfigurationModelReader.cs)): every reading checks the
+  levels of every section it reads (the model, its nested models, its dictionaries, lists, opaque sections and entries);
+  `GetSectionAndDefaults` with a collector checks the path and each of its prefixes (a hand reader of
+  `"HttpEndpoint:InProcess"` sees the seal of `"HttpEndpoint"`). A hand reader that uses `GetSection` alone doesn't check
+  it.
+- **A reserved key** at any level, like `"Defaults"` (`ConfigurationModelReader.SealedSectionKey`, `IsReservedKey`): no
+  model property, slot or dictionary entry has this name; a value that is not a boolean is an error; the JSON Schema
+  accepts `"SealedSection": boolean` in every object (`x-ck-sealedSection`); the reader accesses it (never reported as an
+  unread value of a `"Defaults"`).
+- It is not the `"$LOCK"` of a configuration file (a build directive that restricts the values to a level, removed before
+  any reading).
 
 ## The configuration of a type
 
@@ -207,7 +234,7 @@ for the App builder (it declares them: a `"$LOCK"` can restrict them) and for th
 [`ConfigurationModelSchema.ToJsonSchema`](ConfigurationModelSchema.cs) writes a description as a JSON Schema (2020-12):
 an object per model (`required`, `additionalProperties: false`, `description`; a model with slots accepts any other key,
 `true`, `false` or an object, and lists its kinds in `x-ck-slots`; a model whose section has sections below it accepts a
-`"Defaults"` object, `x-ck-defaults`), the nested models in `$defs`, the lists
+`"Defaults"` object, `x-ck-defaults`; every object accepts `"SealedSection": boolean`), the nested models in `$defs`, the lists
 as arrays (a list of values also accepts a string), the dictionaries as objects of models or of values
 (`additionalProperties`), an opaque property as a
 `$ref` to its schema, the default value of a basic value as its `default`. The CK vocabulary (annotations): `x-ck-level` (when not `Init`), `x-ck-secret`,

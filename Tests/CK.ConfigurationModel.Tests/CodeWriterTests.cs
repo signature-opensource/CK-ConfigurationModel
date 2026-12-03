@@ -122,7 +122,7 @@ public class CodeWriterTests
         r.LogResult( TestHelper.Monitor );
         r.Success.ShouldBeTrue();
         var d = (ConfigurationModelDescription)r.Assembly!.GetType( "CK._g.Host" ).ShouldNotBeNull().GetProperty( "Party" )!.GetValue( null )!;
-        d.Slots.ShouldNotBeNull().SlotKinds.ShouldBe( ["Party", "Local"] );
+        d.Slots.ShouldNotBeNull().SectionKinds.ShouldBe( ["Party", "Local"] );
 
         var c = Collector();
         var m = (PartyModel?)ConfigurationModelReader.TryRead( d, [Section( "Local", """{ "DefaultAssembly": "A", "HttpEndpoint": true }""" )], "Test:Local", c );
@@ -152,7 +152,7 @@ public class CodeWriterTests
         var d = (ConfigurationModelDescription)r.Assembly!.GetType( "CK._g.Host" ).ShouldNotBeNull().GetProperty( "Clients" )!.GetValue( null )!;
         var entries = d.Entries.ShouldNotBeNull();
         entries.IsNoDefaults.ShouldBeTrue();
-        entries.Model.ShouldNotBeNull().Slots.ShouldNotBeNull().SlotKinds.ShouldBe( ["Client"] );
+        entries.Model.ShouldNotBeNull().Slots.ShouldNotBeNull().SectionKinds.ShouldBe( ["Client"] );
 
         var c = Collector();
         var m = (ClientsModel?)ConfigurationModelReader.TryRead( d, [Section( "PartyClient", """{ "App": { "Types": [ "A" ], "NgApp": true } }""" )], "Test:PartyClient", c );

@@ -345,7 +345,7 @@ public sealed class PartyModel : IConfigurationModel
     /// <summary>
     /// Gets the features of the party.
     /// </summary>
-    [ConfigurationSlots( "Party", "Local" )]
+    [ConfigurationSectionKinds( "Party", "Local" )]
     public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
 }
 
@@ -376,16 +376,16 @@ public sealed class HostModel : IConfigurationModel
 }
 
 /// <summary>
-/// [ConfigurationSlots] on a property that is not a ConfigurationSlots.
+/// [ConfigurationSectionKinds] on a property that is not a ConfigurationSlots.
 /// </summary>
 public sealed class BadSlotsTypeModel : IConfigurationModel
 {
-    [ConfigurationSlots( "Local" )]
+    [ConfigurationSectionKinds( "Local" )]
     public IReadOnlyDictionary<string, IConfigurationSection>? Features { get; init; }
 }
 
 /// <summary>
-/// A ConfigurationSlots without [ConfigurationSlots].
+/// A ConfigurationSlots without [ConfigurationSectionKinds].
 /// </summary>
 public sealed class UndeclaredSlotsModel : IConfigurationModel
 {
@@ -397,10 +397,10 @@ public sealed class UndeclaredSlotsModel : IConfigurationModel
 /// </summary>
 public sealed class TwoSlotsModel : IConfigurationModel
 {
-    [ConfigurationSlots( "Local" )]
+    [ConfigurationSectionKinds( "Local" )]
     public ConfigurationSlots A { get; init; } = ConfigurationSlots.Empty;
 
-    [ConfigurationSlots( "Remote" )]
+    [ConfigurationSectionKinds( "Remote" )]
     public ConfigurationSlots B { get; init; } = ConfigurationSlots.Empty;
 }
 
@@ -431,7 +431,7 @@ public sealed class ClientModel : IConfigurationModel
 {
     public string[]? Types { get; init; }
 
-    [ConfigurationSlots( "Client" )]
+    [ConfigurationSectionKinds( "Client" )]
     public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
 }
 
@@ -475,7 +475,7 @@ public sealed class EntriesAndSlotsModel : IConfigurationModel
     [ConfigurationEntries]
     public IReadOnlyDictionary<string, ItemModel>? Items { get; init; }
 
-    [ConfigurationSlots( "Local" )]
+    [ConfigurationSectionKinds( "Local" )]
     public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
 }
 
@@ -489,4 +489,32 @@ public sealed class TwoEntriesModel : IConfigurationModel
 
     [ConfigurationEntries]
     public IReadOnlyDictionary<string, ItemModel>? B { get; init; }
+}
+
+/// <summary>
+/// The shape of ObjectMixer's model: its "Assemblies" is a nested model that a "Defaults" may seal.
+/// </summary>
+public sealed class MixerModel : IConfigurationModel
+{
+    public AssembliesModel? Assemblies { get; init; }
+
+    public IReadOnlyDictionary<string, string> Names { get; init; } = new Dictionary<string, string>();
+}
+
+/// <summary>
+/// The assemblies of <see cref="MixerModel"/>.
+/// </summary>
+public sealed class AssembliesModel : IConfigurationModel
+{
+    public string? Default { get; init; }
+
+    public IReadOnlyDictionary<string, string> Aliases { get; init; } = new Dictionary<string, string>();
+}
+
+/// <summary>
+/// A property named "SealedSection": a reserved key.
+/// </summary>
+public sealed class SealedSectionKeyModel : IConfigurationModel
+{
+    public bool SealedSection { get; init; }
 }

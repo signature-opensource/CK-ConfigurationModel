@@ -23,7 +23,7 @@ public class SlotsAndDefaultsTests
         var d = ConfigurationModelDescription.Get( typeof( PartyModel ) );
         var slots = d.Slots.ShouldNotBeNull();
         slots.Name.ShouldBe( "Features" );
-        slots.SlotKinds.ShouldBe( ["Party", "Local"] );
+        slots.SectionKinds.ShouldBe( ["Party", "Local"] );
         // The slots property is no key.
         d.Find( "Features" ).ShouldBeNull();
         d.CanHaveDefaults.ShouldBeTrue();
@@ -98,7 +98,7 @@ public class SlotsAndDefaultsTests
             }
             """ );
         var tenantParty = root.GetRequiredSection( "Tenants:Acme:Local" );
-        ConfigurationModelReader.GetLayers( tenantParty, "HttpEndpoint", allowDefaults: true )
+        ConfigurationModelReader.GetSectionAndDefaults( tenantParty, "HttpEndpoint", allowDefaults: true )
                                 .Select( l => l?.Path )
                                 .ShouldBe( ["AppIdentity:Tenants:Acme:Local:HttpEndpoint", "AppIdentity:Tenants:Acme:Defaults:HttpEndpoint", "AppIdentity:Defaults:HttpEndpoint"] );
         var c = Collector();
@@ -114,7 +114,7 @@ public class SlotsAndDefaultsTests
         m.Port.ShouldBe( 80 );
 
         // The anchor's own "Defaults" is not above its keys: reading the root party from "AppIdentity" finds nothing above.
-        ConfigurationModelReader.GetLayers( root, "Local:HttpEndpoint", allowDefaults: true ).Count.ShouldBe( 1 );
+        ConfigurationModelReader.GetSectionAndDefaults( root, "Local:HttpEndpoint", allowDefaults: true ).Count.ShouldBe( 1 );
 
         // The raw value: the nearest layer and where it has been found.
         ConfigurationModelReader.ReadKey( tenantParty, "HttpEndpoint:Thing", allowDefaults: true ).ShouldBe( ("True", "AppIdentity:Defaults:HttpEndpoint:Thing") );
@@ -169,7 +169,7 @@ public class SlotsAndDefaultsTests
 
         // The reading of explicit layers is tracked too (the options of a component).
         var t3 = new ConfigurationAccessTracker();
-        var layers = ConfigurationModelReader.GetLayers( other.GetSection( "Local" ), "HttpEndpoint", allowDefaults: true );
+        var layers = ConfigurationModelReader.GetSectionAndDefaults( other.GetSection( "Local" ), "HttpEndpoint", allowDefaults: true );
         ConfigurationModelReader.TryRead( ConfigurationModelDescription.Get( typeof( EndpointModel ) ), layers, "AppIdentity:Local:HttpEndpoint", c, tracker: t3 ).ShouldNotBeNull();
         t3.GetUnaccessedDefaults( other ).ShouldBeEmpty();
         new ConfigurationAccessTracker().GetUnaccessedDefaults( other ).ShouldBe( ["AppIdentity:Defaults:HttpEndpoint:Urls:0", "AppIdentity:Defaults:HttpEndpoint:Urls:1"] );
@@ -189,9 +189,9 @@ public class SlotsAndDefaultsTests
     public void the_slots_declaration_is_checked()
     {
         ConfigurationModelDescription.TryGet( typeof( BadSlotsTypeModel ), out _, out var error ).ShouldBeFalse();
-        error.ShouldContain( "must be a ConfigurationSlots decorated with [ConfigurationSlots( kinds )]" );
+        error.ShouldContain( "must be a ConfigurationSlots decorated with [ConfigurationSectionKinds( kinds )]" );
         ConfigurationModelDescription.TryGet( typeof( UndeclaredSlotsModel ), out _, out error ).ShouldBeFalse();
-        error.ShouldContain( "must be a ConfigurationSlots decorated with [ConfigurationSlots( kinds )]" );
+        error.ShouldContain( "must be a ConfigurationSlots decorated with [ConfigurationSectionKinds( kinds )]" );
         ConfigurationModelDescription.TryGet( typeof( TwoSlotsModel ), out _, out error ).ShouldBeFalse();
         error.ShouldContain( "has 2 slots properties ('A', 'B'): a model has at most one." );
         ConfigurationModelDescription.TryGet( typeof( DefaultsKeyModel ), out _, out error ).ShouldBeFalse();

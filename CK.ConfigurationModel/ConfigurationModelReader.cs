@@ -10,7 +10,7 @@ namespace CK.Core;
 /// Reads a configuration model (see <see cref="IConfigurationModel"/>) from the layers of its section: the section
 /// itself, then the sections that hold its defaults, the nearest first. With <c>allowDefaults</c>, the layers are found
 /// from an anchor (the section the caller reads from) and a path: <c>anchor:path</c>, then the <c>path</c> in the
-/// <c>"Defaults"</c> of each ancestor of the anchor, the nearest first (see <see cref="GetLayers"/>).
+/// <c>"Defaults"</c> of each ancestor of the anchor, the nearest first (see <see cref="GetSectionAndDefaults"/>).
 /// <list type="bullet">
 ///   <item><b>Key by key:</b> each property is the value of the nearest layer that has its key; a nested model is read
 ///   key by key from the layers of its key; a dictionary entry by entry (the union of the entries of the layers), each
@@ -19,7 +19,11 @@ namespace CK.Core;
 ///   <item><b>The own section only is checked:</b> an unknown key of the section is a problem; an unread key of a layer above
 ///   (a <c>"Defaults"</c>) is found by the <see cref="ConfigurationAccessTracker"/> at the end of the readings, once.
 ///   <c>"Defaults"</c> is a reserved key at any level: never a model key, never unknown, never a slot.</item>
-///   <item><b>The slots</b> (<see cref="ConfigurationSlotsAttribute"/>) of a model receive the keys of its own section that it
+///   <item><b>A sealed section</b> (<c>"SealedSection": true</c>, <see cref="SealedSectionKey"/>, a reserved key at any
+///   level too) can't be redefined by a nearer level: a section or a value at the same path in a nearer level (the own
+///   section, a nearer <c>"Defaults"</c>) is an error (see <see cref="CheckSealedSections"/>). The farther levels still
+///   combine with it.</item>
+///   <item><b>The slots</b> (<see cref="ConfigurationSectionKindsAttribute"/>) of a model receive the keys of its own section that it
 ///   doesn't describe: they are not unknown, the owner of the model reads them.</item>
 ///   <item><b>The entries</b> (<see cref="ConfigurationEntriesAttribute"/>) of a model are the keys of its section that it
 ///   doesn't describe, each one read as the entry model: entry by entry from the layers (the union of their entries), each
@@ -32,6 +36,13 @@ namespace CK.Core;
 /// </summary>
 public static class ConfigurationModelReader
 {
+    /// <summary>
+    /// The reserved key that seals a section: <c>"SealedSection": true</c> forbids any redefinition of the section by a
+    /// nearer level (see <see cref="CheckSealedSections"/>). Like <see cref="ConfigurationSectionExtension.DefaultsKey"/>,
+    /// it is reserved at any level: never a model key, a slot or an entry.
+    /// </summary>
+    public const string SealedSectionKey = "SealedSection";
+
     /// <summary>
     /// Reads a model from the layers of its section. Its description is built by reflection
     /// (<see cref="ConfigurationModelDescription.Get(Type)"/>): for the tools and the tests.
@@ -141,7 +152,7 @@ public static class ConfigurationModelReader
     /// <summary>
     /// Reads a model from the section at <paramref name="path"/> below an anchor, by its description. With
     /// <paramref name="allowDefaults"/>, the <c>"Defaults"</c> of the ancestors of the anchor complete it (see
-    /// <see cref="GetLayers"/>): <c>TryRead( d, party, "HttpEndpoint", ... )</c> finds <c>"Urls"</c> in
+    /// <see cref="GetSectionAndDefaults"/>): <c>TryRead( d, party, "HttpEndpoint", ... )</c> finds <c>"Urls"</c> in
     /// <c>"AppIdentity:Defaults:HttpEndpoint:Urls"</c> when the party is <c>"AppIdentity:Local"</c>.
     /// </summary>
     /// <param name="description">The model description.</param>
@@ -169,7 +180,8 @@ public static class ConfigurationModelReader
         Throw.CheckNotNullOrEmptyArgument( path );
         Throw.CheckNotNullArgument( collector );
         int errorCount = collector.ErrorCount;
-        var layers = GetLayers( anchor, path, allowDefaults );
+        // The sealed sections of the path and of its prefixes are checked here.
+        var layers = GetSectionAndDefaults( anchor, path, allowDefaults, collector, tracker );
         var reserved = reservedKeys != null ? new HashSet<string>( reservedKeys, StringComparer.OrdinalIgnoreCase ) : null;
         var model = ReadModel( description,
                                layers,
@@ -177,7 +189,8 @@ public static class ConfigurationModelReader
                                new Reading( collector, lenient, compileView, tracker ),
                                inCompile: false,
                                reserved,
-                               owner: layers[0] ?? anchor.GetSection( path ) );
+                               owner: layers[0] ?? anchor.GetSection( path ),
+                               sealedChecked: true );
         return collector.ErrorCount == errorCount ? model : null;
     }
 
@@ -216,27 +229,102 @@ public static class ConfigurationModelReader
     /// <param name="anchor">The section the caller reads from.</param>
     /// <param name="path">The path below the anchor.</param>
     /// <param name="allowDefaults">False to get the section only.</param>
+    /// <param name="collector">
+    /// When not null, the sealed sections (see <see cref="CheckSealedSections"/>) of the path and of each of its prefixes are
+    /// checked: an error is collected for each redefinition (the layers are returned anyway).
+    /// </param>
+    /// <param name="tracker">The tracker of the accesses, if any: the checked <see cref="SealedSectionKey"/> are accessed.</param>
     /// <returns>The layers: the first one is the section (or null), the others are not null.</returns>
-    public static IReadOnlyList<ImmutableConfigurationSection?> GetLayers( ImmutableConfigurationSection anchor, string path, bool allowDefaults )
+    public static IReadOnlyList<ImmutableConfigurationSection?> GetSectionAndDefaults( ImmutableConfigurationSection anchor,
+                                                                                       string path,
+                                                                                       bool allowDefaults,
+                                                                                       UserMessageCollector? collector = null,
+                                                                                       ConfigurationAccessTracker? tracker = null )
     {
         Throw.CheckNotNullArgument( anchor );
         Throw.CheckNotNullOrEmptyArgument( path );
-        var layers = new List<ImmutableConfigurationSection?> { anchor.TryGetSection( path ) };
-        if( allowDefaults )
+        if( !allowDefaults ) return [anchor.TryGetSection( path )];
+        // The "Defaults" above the anchor (LookupAllSectionWithDistance goes from the root down): the nearest first.
+        var defaults = new List<ImmutableConfigurationSection>();
+        foreach( var (d, distance) in anchor.LookupAllSectionWithDistance( ConfigurationSectionExtension.DefaultsKey ) )
         {
-            // From the root down: reversed, the nearest first.
-            var above = new List<ImmutableConfigurationSection>();
-            foreach( var (defaults, distance) in anchor.LookupAllSectionWithDistance( ConfigurationSectionExtension.DefaultsKey ) )
-            {
-                if( distance > 0 && defaults.TryGetSection( path ) is { } found ) above.Add( found );
-            }
-            for( int i = above.Count - 1; i >= 0; --i ) layers.Add( above[i] );
+            if( distance > 0 ) defaults.Add( d );
         }
-        return layers;
+        defaults.Reverse();
+        if( collector != null )
+        {
+            // A seal on a prefix covers the path: "HttpEndpoint" sealed forbids a nearer "HttpEndpoint:InProcess".
+            int idx = 0;
+            while( (idx = path.IndexOf( ':', idx )) > 0 )
+            {
+                CheckSealedSections( Levels( anchor, path.Substring( 0, idx ), defaults ), collector, tracker );
+                ++idx;
+            }
+            var levels = Levels( anchor, path, defaults );
+            CheckSealedSections( levels, collector, tracker );
+            return levels;
+        }
+        return Levels( anchor, path, defaults );
+
+        static IReadOnlyList<ImmutableConfigurationSection?> Levels( ImmutableConfigurationSection anchor,
+                                                                    string path,
+                                                                    List<ImmutableConfigurationSection> defaults )
+        {
+            var layers = new List<ImmutableConfigurationSection?>( defaults.Count + 1 ) { anchor.TryGetSection( path ) };
+            foreach( var d in defaults )
+            {
+                if( d.TryGetSection( path ) is { } found ) layers.Add( found );
+            }
+            return layers;
+        }
     }
 
     /// <summary>
-    /// Reads a raw value at <paramref name="path"/> below an anchor: the nearest layer that has it (see <see cref="GetLayers"/>).
+    /// Checks the sealed sections of the levels of a section (the nearest first): a level whose
+    /// <see cref="SealedSectionKey"/> is true can't be redefined by a nearer level; a section or a value at the same path
+    /// in a nearer level (a value counts: the declaration is final, its activation included) is an error. A
+    /// <see cref="SealedSectionKey"/> that is not a boolean is an error. The checked keys are accessed for the tracker.
+    /// <para>
+    /// The readings of this reader check the levels of every section they read; a hand reader checks them with
+    /// <see cref="GetSectionAndDefaults"/> and a collector, or with this method.
+    /// </para>
+    /// </summary>
+    /// <param name="levels">The levels of a section, the nearest first (a null level has no section).</param>
+    /// <param name="collector">The collector of the errors.</param>
+    /// <param name="tracker">The tracker of the accesses, if any.</param>
+    /// <returns>True when no sealed section is redefined, false when an error has been collected.</returns>
+    public static bool CheckSealedSections( IReadOnlyList<ImmutableConfigurationSection?> levels,
+                                            UserMessageCollector collector,
+                                            ConfigurationAccessTracker? tracker = null )
+    {
+        Throw.CheckNotNullArgument( levels );
+        Throw.CheckNotNullArgument( collector );
+        bool success = true;
+        for( int i = 0; i < levels.Count; ++i )
+        {
+            if( levels[i]?.TryGetSection( SealedSectionKey ) is not { } seal ) continue;
+            tracker?.Track( seal );
+            if( !bool.TryParse( seal.Value, out var isSealed ) )
+            {
+                collector.Error( $"'{seal.Path}' must be true or false." );
+                success = false;
+                continue;
+            }
+            if( !isSealed ) continue;
+            for( int j = 0; j < i; ++j )
+            {
+                if( levels[j] is { } nearer && (nearer.Value != null || nearer.HasChildren) )
+                {
+                    collector.Error( $"'{nearer.Path}' can't be set here: '{levels[i]!.Path}' is sealed (\"{SealedSectionKey}\": true)." );
+                    success = false;
+                }
+            }
+        }
+        return success;
+    }
+
+    /// <summary>
+    /// Reads a raw value at <paramref name="path"/> below an anchor: the nearest layer that has it (see <see cref="GetSectionAndDefaults"/>).
     /// The section that holds it is accessed for the <paramref name="tracker"/>.
     /// </summary>
     /// <param name="anchor">The section the caller reads from.</param>
@@ -252,7 +340,7 @@ public static class ConfigurationModelReader
                                                          bool allowDefaults,
                                                          ConfigurationAccessTracker? tracker = null )
     {
-        foreach( var layer in GetLayers( anchor, path, allowDefaults ) )
+        foreach( var layer in GetSectionAndDefaults( anchor, path, allowDefaults ) )
         {
             if( layer == null ) continue;
             tracker?.Track( layer );
@@ -303,9 +391,11 @@ public static class ConfigurationModelReader
                               Reading collector,
                               bool inCompile,
                               HashSet<string>? reservedKeys = null,
-                              ImmutableConfigurationSection? owner = null )
+                              ImmutableConfigurationSection? owner = null,
+                              bool sealedChecked = false )
     {
         int errorCount = collector.ErrorCount;
+        if( !sealedChecked ) CheckSealedSections( layers, collector.Collector, collector.Tracker );
         // An unknown key of the own section is a problem: a misspelled key is never silent. The keys of the layers above
         // (a "Defaults") are checked by the tracker of the accesses, once, at the end of the readings. "Defaults" is
         // reserved; the undescribed keys are the slots of a model that has slots.
@@ -330,7 +420,7 @@ public static class ConfigurationModelReader
         for( int i = 0; i < d.Properties.Length; i++ )
         {
             var p = d.Properties[i];
-            if( p.Kind == ConfigurationPropertyKind.Slots )
+            if( p.Kind == ConfigurationPropertyKind.SectionKinds )
             {
                 // The slots are the structure of the model: set in every view, the owner reads them.
                 values.Set( i, new ConfigurationSlots( owner ?? own, slotSections! ) );
@@ -359,6 +449,11 @@ public static class ConfigurationModelReader
                 }
                 if( above ) continue;
                 sub = [sub[0]];
+            }
+            // A nested model checks its levels (ReadModel); the other sections are checked here.
+            if( p.Kind is ConfigurationPropertyKind.List or ConfigurationPropertyKind.Dictionary or ConfigurationPropertyKind.Opaque )
+            {
+                CheckSealedSections( sub, collector.Collector, collector.Tracker );
             }
             var nearest = Array.Find( sub, s => s != null );
             var propertyPath = nearest?.Path ?? $"{path}:{p.Name}";
@@ -434,12 +529,25 @@ public static class ConfigurationModelReader
     }
 
     // A key of a model's section that the model doesn't describe: not one of its properties, not reserved (the options of
-    // its owner), not "Defaults". It is a slot or an entry when the model has them, an unknown key otherwise.
+    // its owner), not "Defaults", not "SealedSection". It is a slot or an entry when the model has them, an unknown key
+    // otherwise.
     static bool IsUndescribed( ConfigurationModelDescription d, ImmutableConfigurationSection c, HashSet<string>? reservedKeys )
     {
         return d.Find( c.Key ) == null
                && reservedKeys?.Contains( c.Key ) != true
-               && !c.Key.Equals( ConfigurationSectionExtension.DefaultsKey, StringComparison.OrdinalIgnoreCase );
+               && !IsReservedKey( c.Key );
+    }
+
+    /// <summary>
+    /// Gets whether a key is reserved at any level of a configuration: <see cref="ConfigurationSectionExtension.DefaultsKey"/>
+    /// or <see cref="SealedSectionKey"/> (never a model key, a slot or an entry).
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <returns>True for a reserved key.</returns>
+    public static bool IsReservedKey( string key )
+    {
+        return key.Equals( ConfigurationSectionExtension.DefaultsKey, StringComparison.OrdinalIgnoreCase )
+               || key.Equals( SealedSectionKey, StringComparison.OrdinalIgnoreCase );
     }
 
     // The entries of a model: the undescribed keys of its layers (the union, in the order of their first appearance, the
@@ -535,13 +643,14 @@ public static class ConfigurationModelReader
     {
         // The union of the entries of the layers, in the order of their first appearance (the nearest layer first). In a
         // dictionary of models, "Defaults" is reserved: it holds the defaults of the entries (pulled by the readers anchored
-        // on an entry), it is not an entry.
+        // on an entry), it is not an entry. "SealedSection" is reserved in every dictionary: it seals the dictionary.
         var names = new List<string>();
         foreach( var l in layers )
         {
             if( l == null ) continue;
             foreach( var c in l.GetChildren() )
             {
+                if( c.Key.Equals( SealedSectionKey, StringComparison.OrdinalIgnoreCase ) ) continue;
                 if( p.Model != null && c.Key.Equals( ConfigurationSectionExtension.DefaultsKey, StringComparison.OrdinalIgnoreCase ) ) continue;
                 if( !names.Contains( c.Key, StringComparer.OrdinalIgnoreCase ) ) names.Add( c.Key );
             }

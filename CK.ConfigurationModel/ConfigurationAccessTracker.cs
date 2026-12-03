@@ -74,6 +74,8 @@ public sealed class ConfigurationAccessTracker
                 hasChildren = true;
                 bool cIsDefaults = !inDefaults && c.Key.Equals( ConfigurationSectionExtension.DefaultsKey, StringComparison.OrdinalIgnoreCase );
                 bool cInDefaults = inDefaults || cIsDefaults;
+                // A "SealedSection" is a directive of the readers, never an unread value.
+                if( cInDefaults && c.Key.Equals( ConfigurationModelReader.SealedSectionKey, StringComparison.OrdinalIgnoreCase ) ) continue;
                 // Nothing below an accessed section can be unaccessed.
                 if( cInDefaults && IsAccessed( c.Path ) ) continue;
                 Visit( c, cInDefaults, cIsDefaults );

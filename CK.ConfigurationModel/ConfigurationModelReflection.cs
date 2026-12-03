@@ -85,10 +85,16 @@ static class ConfigurationModelReflection
                 errors.Add( $"The configuration model '{t.FullName}' has a property '{p.Name}': \"{ConfigurationSectionExtension.DefaultsKey}\" is a reserved key (it holds the defaults of the sections below)." );
                 continue;
             }
+            // "SealedSection" is reserved at any level: it seals its section.
+            if( p.Name.Equals( ConfigurationModelReader.SealedSectionKey, StringComparison.OrdinalIgnoreCase ) )
+            {
+                errors.Add( $"The configuration model '{t.FullName}' has a property '{p.Name}': \"{ConfigurationModelReader.SealedSectionKey}\" is a reserved key (it seals its section)." );
+                continue;
+            }
             if( TryDescribe( t, p, prototype, nullability, building, out var d, out var e ) ) properties.Add( (d, p) );
             else errors.Add( e );
         }
-        var slots = properties.Where( x => x.D.Kind == ConfigurationPropertyKind.Slots ).Select( x => x.P.Name ).ToList();
+        var slots = properties.Where( x => x.D.Kind == ConfigurationPropertyKind.SectionKinds ).Select( x => x.P.Name ).ToList();
         if( slots.Count > 1 )
         {
             errors.Add( $"The configuration model '{t.FullName}' has {slots.Count} slots properties ('{string.Join( "', '", slots )}'): a model has at most one." );
@@ -141,21 +147,21 @@ static class ConfigurationModelReflection
         Type? valueType = null;
         Type? modelType = null;
         Func<object, object>? createCollection = null;
-        var slotsAttribute = p.GetCustomAttribute<ConfigurationSlotsAttribute>( inherit: false );
+        var slotsAttribute = p.GetCustomAttribute<ConfigurationSectionKindsAttribute>( inherit: false );
         if( slotsAttribute != null || type == typeof( ConfigurationSlots ) )
         {
             if( slotsAttribute == null || type != typeof( ConfigurationSlots ) )
             {
-                error = $"The property '{p.Name}' of the configuration model '{model.FullName}' must be a ConfigurationSlots decorated with [ConfigurationSlots( kinds )]: one goes without the other.";
+                error = $"The property '{p.Name}' of the configuration model '{model.FullName}' must be a ConfigurationSlots decorated with [ConfigurationSectionKinds( kinds )]: one goes without the other.";
                 return false;
             }
             if( slotsAttribute.Kinds is not { Length: > 0 } kinds || kinds.Any( string.IsNullOrWhiteSpace ) )
             {
-                error = $"The [ConfigurationSlots] of '{model.FullName}.{p.Name}' must declare at least one kind (and no empty one).";
+                error = $"The [ConfigurationSectionKinds] of '{model.FullName}.{p.Name}' must declare at least one kind (and no empty one).";
                 return false;
             }
             description = new ConfigurationPropertyDescription( p.Name,
-                                                                ConfigurationPropertyKind.Slots,
+                                                                ConfigurationPropertyKind.SectionKinds,
                                                                 null,
                                                                 null,
                                                                 isRequired: false,
@@ -166,7 +172,7 @@ static class ConfigurationModelReflection
                                                                 isPerDeployment: false,
                                                                 schemaUri: null,
                                                                 GetDocumentation( p.DeclaringType!.Assembly, "P:" + DocName( p.DeclaringType ) + "." + p.Name ),
-                                                                slotKinds: kinds );
+                                                                sectionKinds: kinds );
             return true;
         }
         bool isEntries = p.IsDefined( typeof( ConfigurationEntriesAttribute ), inherit: false );

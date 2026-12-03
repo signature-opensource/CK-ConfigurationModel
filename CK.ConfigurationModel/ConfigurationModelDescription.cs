@@ -40,11 +40,11 @@ public enum ConfigurationPropertyKind
     Opaque,
 
     /// <summary>
-    /// The slots of the model (<see cref="ConfigurationSlotsAttribute"/>, a <see cref="ConfigurationSlots"/>): the keys of the
-    /// model's own section that it doesn't describe, of the <see cref="ConfigurationPropertyDescription.SlotKinds"/>. It is
-    /// not a key.
+    /// The slots of the model (<see cref="ConfigurationSectionKindsAttribute"/>, a <see cref="ConfigurationSlots"/>): the keys of the
+    /// model's own section that it doesn't describe, the sections of the configurable types whose parent section kind is one
+    /// of the <see cref="ConfigurationPropertyDescription.SectionKinds"/>. It is not a key.
     /// </summary>
-    Slots,
+    SectionKinds,
 
     /// <summary>
     /// The entries of the model (<see cref="ConfigurationEntriesAttribute"/>, an <c>IReadOnlyDictionary&lt;string, TModel&gt;</c>):
@@ -102,7 +102,7 @@ public sealed class ConfigurationModelDescription
     public ImmutableArray<ConfigurationPropertyDescription> Properties { get; }
 
     /// <summary>
-    /// Gets the slots property (<see cref="ConfigurationPropertyKind.Slots"/>), if the model has one.
+    /// Gets the slots property (<see cref="ConfigurationPropertyKind.SectionKinds"/>), if the model has one.
     /// </summary>
     public ConfigurationPropertyDescription? Slots
     {
@@ -110,7 +110,7 @@ public sealed class ConfigurationModelDescription
         {
             foreach( var p in Properties )
             {
-                if( p.Kind == ConfigurationPropertyKind.Slots ) return p;
+                if( p.Kind == ConfigurationPropertyKind.SectionKinds ) return p;
             }
             return null;
         }
@@ -143,7 +143,7 @@ public sealed class ConfigurationModelDescription
         {
             foreach( var p in Properties )
             {
-                if( p.Model != null || p.Kind == ConfigurationPropertyKind.Slots ) return true;
+                if( p.Model != null || p.Kind == ConfigurationPropertyKind.SectionKinds ) return true;
             }
             return false;
         }
@@ -159,7 +159,7 @@ public sealed class ConfigurationModelDescription
     {
         foreach( var p in Properties )
         {
-            if( p.Kind != ConfigurationPropertyKind.Slots
+            if( p.Kind != ConfigurationPropertyKind.SectionKinds
                 && p.Kind != ConfigurationPropertyKind.Entries
                 && string.Equals( p.Name, key, StringComparison.OrdinalIgnoreCase ) ) return p;
         }
@@ -280,7 +280,7 @@ public sealed class ConfigurationPropertyDescription
     /// <param name="createCollection">For a list or a dictionary: creates the property value from the read items (a list of values or models, or a list of named entries).</param>
     /// <param name="defaultValue">The default value of the property (its initializer), when it is a basic value: for the JSON Schema.</param>
     /// <param name="isNoDefaults">Whether the property is read on the owner's own section only (<see cref="ConfigurationNoDefaultsAttribute"/>).</param>
-    /// <param name="slotKinds">The kinds of a <see cref="ConfigurationPropertyKind.Slots"/> property (<see cref="ConfigurationSlotsAttribute.Kinds"/>).</param>
+    /// <param name="sectionKinds">The kinds of a <see cref="ConfigurationPropertyKind.SectionKinds"/> property (<see cref="ConfigurationSectionKindsAttribute.Kinds"/>).</param>
     public ConfigurationPropertyDescription( string name,
                                              ConfigurationPropertyKind kind,
                                              Type? valueType,
@@ -296,18 +296,18 @@ public sealed class ConfigurationPropertyDescription
                                              Func<object, object>? createCollection = null,
                                              object? defaultValue = null,
                                              bool isNoDefaults = false,
-                                             IReadOnlyList<string>? slotKinds = null )
+                                             IReadOnlyList<string>? sectionKinds = null )
     {
         IsNoDefaults = isNoDefaults;
-        if( kind == ConfigurationPropertyKind.Slots )
+        if( kind == ConfigurationPropertyKind.SectionKinds )
         {
-            Throw.CheckArgument( "A Slots property has at least one kind.", slotKinds is { Count: > 0 } );
-            SlotKinds = slotKinds.ToImmutableArray();
+            Throw.CheckArgument( "A Slots property has at least one kind.", sectionKinds is { Count: > 0 } );
+            SectionKinds = sectionKinds.ToImmutableArray();
         }
         else
         {
-            Throw.CheckArgument( "Only a Slots property has kinds.", slotKinds == null || slotKinds.Count == 0 );
-            SlotKinds = ImmutableArray<string>.Empty;
+            Throw.CheckArgument( "Only a Slots property has kinds.", sectionKinds == null || sectionKinds.Count == 0 );
+            SectionKinds = ImmutableArray<string>.Empty;
         }
         Throw.CheckNotNullOrWhiteSpaceArgument( name );
         Name = name;
@@ -387,10 +387,10 @@ public sealed class ConfigurationPropertyDescription
     public bool IsNoDefaults { get; }
 
     /// <summary>
-    /// Gets the kinds of the configurable types that fill the slots of a <see cref="ConfigurationPropertyKind.Slots"/>
-    /// property (<see cref="ConfigurationSlotsAttribute.Kinds"/>). Empty for the other kinds.
+    /// Gets the kinds of the configurable types that fill the slots of a <see cref="ConfigurationPropertyKind.SectionKinds"/>
+    /// property (<see cref="ConfigurationSectionKindsAttribute.Kinds"/>). Empty for the other kinds.
     /// </summary>
-    public ImmutableArray<string> SlotKinds { get; }
+    public ImmutableArray<string> SectionKinds { get; }
 
     /// <summary>
     /// Gets the JSON Schema of an opaque property (<see cref="ConfigurationSchemaAttribute"/>), if any.

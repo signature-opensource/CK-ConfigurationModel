@@ -8,9 +8,9 @@ using System.Linq;
 namespace CK.Core;
 
 /// <summary>
-/// The slots of a configuration model (the type of its <see cref="ConfigurationSlotsAttribute"/> property): the keys of
+/// The slots of a configuration model (the type of its <see cref="ConfigurationSectionKindsAttribute"/> property): the keys of
 /// the model's own section that the model doesn't describe, by key (case insensitive). A slot is <c>true</c>,
-/// <c>false</c> or a section: the configuration of a configurable type whose <see cref="IConfigurableTypeAttribute.SlotKind"/>
+/// <c>false</c> or a section: the configuration of a configurable type whose <see cref="IConfigurableTypeAttribute.ParentSectionKind"/>
 /// is one of the slot kinds, read by the owner of the model (a party reads its features), never by the model itself.
 /// <para>
 /// The <see cref="Owner"/> is the model's own section: the anchor of the reading of a slot

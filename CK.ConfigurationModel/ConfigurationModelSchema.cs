@@ -11,7 +11,7 @@ namespace CK.Core;
 /// <list type="bullet">
 ///   <item>A model is an object schema: its properties, <c>required</c>, <c>additionalProperties: false</c> (an unknown key
 ///   is an error), its documentation in <c>description</c>. A nested model is a <c>$ref</c> to its <c>$defs</c>.</item>
-///   <item>A model with slots (<see cref="ConfigurationSlotsAttribute"/>) accepts any other key (<c>additionalProperties</c>
+///   <item>A model with slots (<see cref="ConfigurationSectionKindsAttribute"/>) accepts any other key (<c>additionalProperties</c>
 ///   is a slot: <c>true</c>, <c>false</c> or an object) and declares the kinds of its slots in <c>x-ck-slots</c>: the
 ///   slots are checked by their owner (the configurable types of these kinds), the slots property is no key.</item>
 ///   <item>A model with entries (<see cref="ConfigurationEntriesAttribute"/>): its <c>additionalProperties</c> is the
@@ -68,7 +68,7 @@ public static class ConfigurationModelSchema
         var required = new JsonArray();
         foreach( var p in d.Properties )
         {
-            if( p.Kind is ConfigurationPropertyKind.Slots or ConfigurationPropertyKind.Entries ) continue;
+            if( p.Kind is ConfigurationPropertyKind.SectionKinds or ConfigurationPropertyKind.Entries ) continue;
             var s = WriteProperty( p, defs );
             if( p.Documentation != null ) s["description"] = p.Documentation;
             if( p.DefaultValue != null ) s["default"] = ToJson( p.DefaultValue );
@@ -80,13 +80,14 @@ public static class ConfigurationModelSchema
             if( p.IsRequired ) required.Add( p.Name );
         }
         if( d.CanHaveDefaults ) properties[ConfigurationSectionExtension.DefaultsKey] = DefaultsSchema();
+        properties[ConfigurationModelReader.SealedSectionKey] = SealedSectionSchema();
         o["properties"] = properties;
         if( required.Count > 0 ) o["required"] = required;
         if( d.Slots is { } slots )
         {
             o["additionalProperties"] = new JsonObject { ["type"] = new JsonArray( "boolean", "object" ) };
             var kinds = new JsonArray();
-            foreach( var k in slots.SlotKinds ) kinds.Add( k );
+            foreach( var k in slots.SectionKinds ) kinds.Add( k );
             o["x-ck-slots"] = kinds;
         }
         else if( d.Entries is { } entries )
@@ -135,11 +136,20 @@ public static class ConfigurationModelSchema
                     return new JsonObject
                     {
                         ["type"] = "object",
-                        ["properties"] = new JsonObject { [ConfigurationSectionExtension.DefaultsKey] = DefaultsSchema() },
+                        ["properties"] = new JsonObject
+                        {
+                            [ConfigurationSectionExtension.DefaultsKey] = DefaultsSchema(),
+                            [ConfigurationModelReader.SealedSectionKey] = SealedSectionSchema()
+                        },
                         ["additionalProperties"] = Ref( p.Model, defs )
                     };
                 }
-                return new JsonObject { ["type"] = "object", ["additionalProperties"] = WriteValue( p.ValueType! ) };
+                return new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject { [ConfigurationModelReader.SealedSectionKey] = SealedSectionSchema() },
+                    ["additionalProperties"] = WriteValue( p.ValueType! )
+                };
             default:
                 return p.SchemaUri != null ? new JsonObject { ["$ref"] = p.SchemaUri } : new JsonObject();
         }
@@ -150,6 +160,13 @@ public static class ConfigurationModelSchema
         ["type"] = "object",
         ["description"] = "The defaults of the sections below: a key is looked up in its section, then in the \"Defaults\" of its ancestors (the nearest wins).",
         ["x-ck-defaults"] = true
+    };
+
+    static JsonObject SealedSectionSchema() => new JsonObject
+    {
+        ["type"] = "boolean",
+        ["description"] = "True to seal this section: a nearer level (the own section, a nearer \"Defaults\") can't redefine it.",
+        ["x-ck-sealedSection"] = true
     };
 
     static JsonObject WriteValue( Type t )
