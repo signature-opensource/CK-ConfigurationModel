@@ -1,4 +1,5 @@
 using CK.Core;
+using Microsoft.Extensions.Configuration;
 using NUnit.Framework;
 using Shouldly;
 using System.Linq;
@@ -50,6 +51,21 @@ public class ScalarSectionTests
         var lenient = (CatalogModel?)ConfigurationModelReader.TryRead( d, [root.GetSection( "Catalog" )], "R:Catalog", c, lenient: true );
         lenient.ShouldNotBeNull().Items.Keys.ShouldBe( ["B"] );
         Messages( c, UserMessageLevel.Warn ).ShouldHaveSingleItem().ShouldStartWith( "'R:Catalog:A' must be a section, true or false." );
+    }
+
+    [Test]
+    public void an_empty_value_is_an_empty_section()
+    {
+        // The .NET configuration represents an empty object ({}) by an empty value: it is a section, not a scalar.
+        var builder = new ConfigurationBuilder();
+        builder.AddInMemoryCollection( [new( "R:Catalog:A", "" ), new( "R:Catalog:B:Count", "2" ), new( "R:B:Address", "a" ), new( "R:B:Nested", "" )] );
+        var root = new ImmutableConfigurationSection( builder.Build().GetSection( "R" ) );
+        var c = Collector();
+        ConfigurationModelReader.TryRead<CatalogModel>( root, "Catalog", c, allowDefaults: false, out var m ).ShouldBeTrue( string.Join( ", ", Messages( c, UserMessageLevel.Error ) ) );
+        m.ShouldNotBeNull().Items.Keys.ShouldBe( ["A", "B"], ignoreOrder: true );
+        c = Collector();
+        ConfigurationModelReader.TryRead<BuildModel>( root, "B", c, allowDefaults: false, out var b ).ShouldBeTrue( string.Join( ", ", Messages( c, UserMessageLevel.Error ) ) );
+        b.ShouldNotBeNull().Nested.ShouldNotBeNull().Port.ShouldBe( 80 );
     }
 
     [Test]

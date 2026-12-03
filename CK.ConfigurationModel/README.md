@@ -90,7 +90,8 @@ sections that hold its defaults, the nearest first. The layers are given, or fou
   above still complete it); `false` is no entry (an entry, of `[ConfigurationEntries]` or of a dictionary of models: it
   removes an entry of a layer above) or the default of a nested model (its initializer). Any other value where a model
   is expected (`"App": 3`) is a problem: no entry, the default of a nested model. The nearest `true` or `false` is
-  accessed.
+  accessed. An empty value is an empty section (the .NET configuration represents `{}` by an empty
+  value).
 - **The reserved keys** (the options of the owner of the model, keys of the same section) are not unknown keys.
 - **The own section only is checked:** an unknown key of the section is a problem; a key of a layer above (a
   `"Defaults"`) that nobody reads is found by the access tracker, once, at the end of the readings.
