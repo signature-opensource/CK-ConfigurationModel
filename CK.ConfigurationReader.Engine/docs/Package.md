@@ -4,4 +4,4 @@ creation, with no reflection at run time.
 `ConfigurationModelCodeWriter` generates them for a model of CK.ConfigurationReader; the creation uses `[UnsafeAccessor]`
 on its constructor and its `init` setters.
 
-See the [README](https://github.com/signature-opensource/CK-ConfigurationModel/blob/stable/CK.ConfigurationReader.Engine/README.md).
+See the [README](https://github.com/signature-opensource/CK-ConfigurationReader/blob/stable/CK.ConfigurationReader.Engine/README.md).

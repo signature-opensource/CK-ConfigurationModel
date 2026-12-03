@@ -1,4 +1,4 @@
-# CK-ConfigurationModel
+# CK-ConfigurationReader
 
 The models of the configuration sections of the CKomposable types.
 
