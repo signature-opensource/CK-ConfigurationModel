@@ -1,6 +1,7 @@
 # CK.ConfigurationModel
 
-A configurable type (an aspect, a party feature, a client feature, an option) has a configuration section. Read by
+A configurable type (a configurable singleton or real object, a party feature, a client feature, an option) has a
+configuration section. Read by
 hand, its keys are declared nowhere: the tools can't show them, type them or tell a misspelled one, and every owner
 writes its own reader. This package makes the section a **model**: a class whose properties are the keys, read and
 validated for its owner, and described for the tools (the App builder, the configurator) as a JSON Schema.
@@ -37,7 +38,9 @@ public sealed class PasskeyConfiguration : IConfigurationModel
 - **A property** is a basic value (string, bool, int, long, double, decimal, an enum by name, `TimeSpan`, `Guid`, `Uri`),
   a nested model, a list (an array, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `IEnumerable<T>`) of values or models,
   a dictionary by name of models or of values (`IReadOnlyDictionary<string, T>`, `IDictionary`, `Dictionary`), or an opaque
-  `IConfiguration` (its consumer reads it; `[ConfigurationSchema( uri )]` names the JSON Schema that describes it).
+  section typed `IConfiguration`, `IConfigurationSection` or `ImmutableConfigurationSection` (its value is the
+  `ImmutableConfigurationSection` read; its consumer reads it; `[ConfigurationSchema( uri )]` names the JSON Schema that
+  describes it).
 - **The slots** (see [The slots](#the-slots)): one `ConfigurationSlots` property decorated with `[ConfigurationSectionKinds( kinds )]`
   receives the keys that the model doesn't describe.
 - **The entries** (see [The entries](#the-entries)): one `IReadOnlyDictionary<string, TModel>` property decorated with
@@ -117,7 +120,7 @@ A model that owns components (a party and its features, a client and its client 
 public sealed class LocalPartyConfiguration : IConfigurationModel
 {
     [ConfigurationNoDefaults]
-    public Uri? PublicUrl { get; init; }
+    public string? PublicUrl { get; init; }
 
     [ConfigurationSectionKinds( "Party", "Local" )]
     public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
