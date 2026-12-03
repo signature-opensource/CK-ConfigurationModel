@@ -86,6 +86,11 @@ sections that hold its defaults, the nearest first. The layers are given, or fou
   from the nearest layer; the `"Defaults"` of a dictionary of models is not an entry: it holds the defaults of the
   entries, pulled by the readers anchored on an entry); a list as a whole. A list of
   values also accepts a comma separated string.
+- **The section of a model may be true or false:** `true` is the model with its defaults (an empty section: the layers
+  above still complete it); `false` is no entry (an entry, of `[ConfigurationEntries]` or of a dictionary of models: it
+  removes an entry of a layer above) or the default of a nested model (its initializer). Any other value where a model
+  is expected (`"App": 3`) is a problem: no entry, the default of a nested model. The nearest `true` or `false` is
+  accessed.
 - **The reserved keys** (the options of the owner of the model, keys of the same section) are not unknown keys.
 - **The own section only is checked:** an unknown key of the section is a problem; a key of a layer above (a
   `"Defaults"`) that nobody reads is found by the access tracker, once, at the end of the readings.
@@ -232,7 +237,8 @@ for the App builder (it declares them: a `"$LOCK"` can restrict them) and for th
 ## The JSON Schema
 
 [`ConfigurationModelSchema.ToJsonSchema`](ConfigurationModelSchema.cs) writes a description as a JSON Schema (2020-12):
-an object per model (`required`, `additionalProperties: false`, `description`; a model with slots accepts any other key,
+an object per model, of type `["object", "boolean"]` (its section may be `true` or `false`) (`required`,
+`additionalProperties: false`, `description`; a model with slots accepts any other key,
 `true`, `false` or an object, and lists its kinds in `x-ck-slots`; a model whose section has sections below it accepts a
 `"Defaults"` object, `x-ck-defaults`; every object accepts `"SealedSection": boolean`), the nested models in `$defs`, the lists
 as arrays (a list of values also accepts a string), the dictionaries as objects of models or of values

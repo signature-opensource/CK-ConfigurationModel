@@ -396,6 +396,19 @@ public static class ConfigurationModelReader
     {
         int errorCount = collector.ErrorCount;
         if( !sealedChecked ) CheckSealedSections( layers, collector.Collector, collector.Tracker );
+        // The section of a model may be a scalar: true (the model with its defaults) or false (handled by the owner of the
+        // section: no entry, the default of a nested model). Any other scalar is a problem. The nearest scalar is accessed.
+        bool isNearest = true;
+        foreach( var l in layers )
+        {
+            if( l == null ) continue;
+            if( l.Value != null )
+            {
+                if( !IsBooleanSection( l, out _ ) ) collector.Problem( ScalarSectionMessage( l ) );
+                else if( isNearest ) collector.Track( l );
+            }
+            isNearest = false;
+        }
         // An unknown key of the own section is a problem: a misspelled key is never silent. The keys of the layers above
         // (a "Defaults") are checked by the tracker of the accesses, once, at the end of the readings. "Defaults" is
         // reserved; the undescribed keys are the slots of a model that has slots.
@@ -462,7 +475,7 @@ public static class ConfigurationModelReader
             // Compile values.
             if( collector.CompileView && !isCompile )
             {
-                if( p.Kind == ConfigurationPropertyKind.Model && nearest != null )
+                if( p.Kind == ConfigurationPropertyKind.Model && nearest != null && (nearest.Value == null || IsTrueSection( nearest, collector )) )
                 {
                     var nested = ReadModel( p.Model!, sub, propertyPath, collector, inCompile: false );
                     if( nested != null ) values.Set( i, nested );
@@ -477,6 +490,8 @@ public static class ConfigurationModelReader
                     if( TryReadValue( nearest, p.ValueType!, collector, out var v ) ) values.Set( i, v );
                     continue;
                 case ConfigurationPropertyKind.Model:
+                    // false: the default of the nested model; another scalar: a problem (its default).
+                    if( nearest is { Value: not null } && !IsTrueSection( nearest, collector ) ) continue;
                     // The owner of the slots of a nested model is its own section, even missing (with its lookup
                     // parents): the anchor of the readings of its slots, that pull the "Defaults" above it. So a nested
                     // model that has slots is read without its section (a party without keys still has its features).
@@ -526,6 +541,28 @@ public static class ConfigurationModelReader
             validated.Validate( new ValidationContext( collector.Collector, path ) );
         }
         return model;
+    }
+
+    // Whether a scalar section is true or false.
+    static bool IsBooleanSection( ImmutableConfigurationSection s, out bool value )
+    {
+        value = false;
+        return s.Value != null && bool.TryParse( s.Value, out value );
+    }
+
+    static string ScalarSectionMessage( ImmutableConfigurationSection s ) => $"'{s.Path}' must be a section, true or false.";
+
+    // The nearest section of an entry or of a nested model is a scalar: true reads the model (with its defaults), false is
+    // accessed (no entry, the default), another scalar is a problem.
+    static bool IsTrueSection( ImmutableConfigurationSection s, Reading collector )
+    {
+        if( !IsBooleanSection( s, out var value ) )
+        {
+            collector.Problem( ScalarSectionMessage( s ) );
+            return false;
+        }
+        if( !value ) collector.Track( s );
+        return value;
     }
 
     // A key of a model's section that the model doesn't describe: not one of its properties, not reserved (the options of
@@ -584,6 +621,8 @@ public static class ConfigurationModelReader
         {
             var entryLayers = layers.Select( l => l?.TryGetSection( name ) ).ToArray();
             var nearest = Array.Find( entryLayers, s => s != null )!;
+            // false: no entry (it removes an entry of a farther level); another scalar: a problem (no entry).
+            if( nearest.Value != null && !IsTrueSection( nearest, collector ) ) continue;
             // The owner of the slots of an entry is its own section, even missing (with its lookup parents).
             var entryOwner = entryLayers[0] ?? own?.GetSection( name ) ?? nearest;
             var m = ReadModel( p.Model!, entryLayers, entryOwner.Path, collector, inCompile, owner: entryOwner );
@@ -662,6 +701,8 @@ public static class ConfigurationModelReader
             var nearest = Array.Find( entryLayers, s => s != null )!;
             if( p.Model != null )
             {
+                // false: no entry; another scalar: a problem (no entry).
+                if( nearest.Value != null && !IsTrueSection( nearest, collector ) ) continue;
                 // In the Compile view, a dictionary is read only when it is a Compile value: its entries are.
                 var m = ReadModel( p.Model, entryLayers, nearest.Path, collector, inCompile: true );
                 result.Add( new KeyValuePair<string, object?>( name, m ) );

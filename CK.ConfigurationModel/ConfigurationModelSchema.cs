@@ -10,7 +10,9 @@ namespace CK.Core;
 /// section.
 /// <list type="bullet">
 ///   <item>A model is an object schema: its properties, <c>required</c>, <c>additionalProperties: false</c> (an unknown key
-///   is an error), its documentation in <c>description</c>. A nested model is a <c>$ref</c> to its <c>$defs</c>.</item>
+///   is an error), its documentation in <c>description</c>. A nested model is a <c>$ref</c> to its <c>$defs</c>. Its type
+///   is <c>["object", "boolean"]</c>: its section may be <c>true</c> (the model with its defaults) or <c>false</c> (no
+///   entry, the default of a nested model).</item>
 ///   <item>A model with slots (<see cref="ConfigurationSectionKindsAttribute"/>) accepts any other key (<c>additionalProperties</c>
 ///   is a slot: <c>true</c>, <c>false</c> or an object) and declares the kinds of its slots in <c>x-ck-slots</c>: the
 ///   slots are checked by their owner (the configurable types of these kinds), the slots property is no key.</item>
@@ -62,7 +64,7 @@ public static class ConfigurationModelSchema
 
     static JsonObject WriteModel( ConfigurationModelDescription d, Dictionary<Type, JsonObject> defs, bool isRoot )
     {
-        var o = new JsonObject { ["type"] = "object" };
+        var o = new JsonObject { ["type"] = new JsonArray( "object", "boolean" ) };
         if( d.Documentation != null ) o["description"] = d.Documentation;
         var properties = new JsonObject();
         var required = new JsonArray();
