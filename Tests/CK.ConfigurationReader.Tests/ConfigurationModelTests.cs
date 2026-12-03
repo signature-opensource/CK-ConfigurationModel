@@ -5,7 +5,7 @@ using System;
 using System.Linq;
 using static CK.Testing.MonitorTestHelper;
 
-namespace CK.ConfigurationModel.Tests;
+namespace CK.ConfigurationReader.Tests;
 
 [TestFixture]
 public class ConfigurationModelTests
@@ -232,13 +232,13 @@ public class ConfigurationModelTests
         props["PublicUrl"]!["x-ck-perDeployment"]!.GetValue<bool>().ShouldBeTrue();
         props["Lifetimes"]!["additionalProperties"]!["x-ck-format"]!.GetValue<string>().ShouldBe( "timespan" );
         props["Kestrel"]!["$ref"]!.GetValue<string>().ShouldBe( "https://json.schemastore.org/appsettings.json#/definitions/kestrel" );
-        props["Passkey"]!["$ref"]!.GetValue<string>().ShouldBe( "#/$defs/CK.ConfigurationModel.Tests.PasskeyModel" );
-        var passkey = schema["$defs"]!["CK.ConfigurationModel.Tests.PasskeyModel"]!;
+        props["Passkey"]!["$ref"]!.GetValue<string>().ShouldBe( "#/$defs/CK.ConfigurationReader.Tests.PasskeyModel" );
+        var passkey = schema["$defs"]!["CK.ConfigurationReader.Tests.PasskeyModel"]!;
         passkey["required"]!.AsArray().Select( n => n!.GetValue<string>() ).ShouldBe( ["RpId"] );
-        var scheme = schema["$defs"]!["CK.ConfigurationModel.Tests.SchemeModel"]!;
+        var scheme = schema["$defs"]!["CK.ConfigurationReader.Tests.SchemeModel"]!;
         scheme["properties"]!["ClientSecret"]!["x-ck-secret"]!.GetValue<bool>().ShouldBeTrue();
         scheme["properties"]!["Authority"]!["format"]!.GetValue<string>().ShouldBe( "uri" );
-        var timeout = schema["$defs"]!["CK.ConfigurationModel.Tests.PasskeyModel"]!["properties"]!["Timeout"]!;
+        var timeout = schema["$defs"]!["CK.ConfigurationReader.Tests.PasskeyModel"]!["properties"]!["Timeout"]!;
         timeout["x-ck-format"]!.GetValue<string>().ShouldBe( "timespan" );
         timeout["default"]!.GetValue<string>().ShouldBe( "00:05:00" );
     }

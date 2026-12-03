@@ -4,7 +4,7 @@ using NUnit.Framework;
 using Shouldly;
 using System.Linq;
 
-namespace CK.ConfigurationModel.Tests;
+namespace CK.ConfigurationReader.Tests;
 
 /// <summary>
 /// The section of a model (an entry, a nested model) may be a scalar: <c>true</c> (the model with its defaults) or

@@ -13,6 +13,6 @@
     <PackageReference Include="NUnit3TestAdapter" Version="6.3.1" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\CK.ConfigurationModel.Engine\CK.ConfigurationModel.Engine.csproj" />
+    <ProjectReference Include="..\..\CK.ConfigurationReader.Engine\CK.ConfigurationReader.Engine.csproj" />
   </ItemGroup>
 </Project>

@@ -16,7 +16,7 @@ namespace CK.Core;
 /// <summary>
 /// Builds the descriptions of the models by reflection (the tools, the App builder, the engines and the tests). The
 /// rules are the ones of <see cref="IConfigurationModel"/>; the engines generate the same descriptions as code
-/// (CK.ConfigurationModel.Engine reads them from here).
+/// (CK.ConfigurationReader.Engine reads them from here).
 /// </summary>
 static class ConfigurationModelReflection
 {

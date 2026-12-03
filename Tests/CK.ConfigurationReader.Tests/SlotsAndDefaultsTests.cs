@@ -5,7 +5,7 @@ using System;
 using System.Linq;
 using static CK.Testing.MonitorTestHelper;
 
-namespace CK.ConfigurationModel.Tests;
+namespace CK.ConfigurationReader.Tests;
 
 [TestFixture]
 public class SlotsAndDefaultsTests

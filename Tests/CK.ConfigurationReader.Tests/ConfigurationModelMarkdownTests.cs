@@ -4,7 +4,7 @@ using Shouldly;
 using System;
 using System.Text;
 
-namespace CK.ConfigurationModel.Tests;
+namespace CK.ConfigurationReader.Tests;
 
 [TestFixture]
 public class ConfigurationModelMarkdownTests

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 using System;
 using System.Collections.Generic;
 
-namespace CK.ConfigurationModel.Tests;
+namespace CK.ConfigurationReader.Tests;
 
 /// <summary>
 /// The passkeys of a party (the shape of the Passkey option).

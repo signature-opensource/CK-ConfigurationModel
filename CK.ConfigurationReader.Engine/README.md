@@ -1,6 +1,6 @@
-# CK.ConfigurationModel.Engine
+# CK.ConfigurationReader.Engine
 
-The engine side of the [configuration models](../CK.ConfigurationModel/README.md): an engine that creates objects which
+The engine side of the [configuration models](../CK.ConfigurationReader/README.md): an engine that creates objects which
 receive a model generates the description of the model and its creation, so that the App reads its models **without
 reflection** at run time. CK.Engine uses it for the start values of the configurable singletons and real objects,
 CK.AppIdentity.Engine for the party components and their options.

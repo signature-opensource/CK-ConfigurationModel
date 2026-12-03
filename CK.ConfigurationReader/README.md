@@ -1,4 +1,4 @@
-# CK.ConfigurationModel
+# CK.ConfigurationReader
 
 A configurable type (a configurable singleton or real object, a party feature, a client feature, an option) has a
 configuration section. Read by
@@ -71,7 +71,7 @@ required, nullable, default value, metadata and the summary of their Xml documen
   The documentation comes from the Xml documentation file next to the model's assembly, when there is one (the packages
   have it; a local Debug build doesn't).
 - **As code**, at run time: the engine that creates a modeled object generates its description and its creation with
-  [CK.ConfigurationModel.Engine](../CK.ConfigurationModel.Engine/README.md). The model is created without reflection: an
+  [CK.ConfigurationReader.Engine](../CK.ConfigurationReader.Engine/README.md). The model is created without reflection: an
   `[UnsafeAccessor]` calls its constructor and the `init` setters of the read properties, on the class that declares them
   (the others keep their initializer). The `required` members are checked by the reader, never by a constructor.
 

@@ -6,6 +6,6 @@
     <PackageReference Include="CK.CodeGen" Version="18.0.0-0.uc.2.ci.23" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\CK.ConfigurationModel\CK.ConfigurationModel.csproj" />
+    <ProjectReference Include="..\CK.ConfigurationReader\CK.ConfigurationReader.csproj" />
   </ItemGroup>
 </Project>

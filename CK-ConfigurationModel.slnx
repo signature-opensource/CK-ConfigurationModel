@@ -1,7 +1,7 @@
 <Solution>
   <Folder Name="/Tests/">
-    <Project Path="Tests/CK.ConfigurationModel.Tests/CK.ConfigurationModel.Tests.csproj" />
+    <Project Path="Tests/CK.ConfigurationReader.Tests/CK.ConfigurationReader.Tests.csproj" />
   </Folder>
-  <Project Path="CK.ConfigurationModel.Engine/CK.ConfigurationModel.Engine.csproj" />
-  <Project Path="CK.ConfigurationModel/CK.ConfigurationModel.csproj" />
+  <Project Path="CK.ConfigurationReader.Engine/CK.ConfigurationReader.Engine.csproj" />
+  <Project Path="CK.ConfigurationReader/CK.ConfigurationReader.csproj" />
 </Solution>

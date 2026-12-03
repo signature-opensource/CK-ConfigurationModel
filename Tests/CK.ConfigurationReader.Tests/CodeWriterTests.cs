@@ -9,7 +9,7 @@ using System.Linq;
 using System.Reflection;
 using static CK.Testing.MonitorTestHelper;
 
-namespace CK.ConfigurationModel.Tests;
+namespace CK.ConfigurationReader.Tests;
 
 [TestFixture]
 public class CodeWriterTests
@@ -175,7 +175,7 @@ public class CodeWriterTests
         workspace.EnsureAssemblyReference( typeof( System.Collections.Immutable.ImmutableArray ) );
         var host = workspace.Global.FindOrCreateNamespace( "CK._g" ).CreateType( "public static class Host" );
         var writer = new ConfigurationModelCodeWriter( host );
-        writer.TryGetDescriptionFor( TestHelper.Monitor, typeof( DerivedModel ), "global::CK.ConfigurationModel.Tests.CodeWriterTests.Holder.Instance", out var forInstance ).ShouldBeTrue();
+        writer.TryGetDescriptionFor( TestHelper.Monitor, typeof( DerivedModel ), "global::CK.ConfigurationReader.Tests.CodeWriterTests.Holder.Instance", out var forInstance ).ShouldBeTrue();
         host.Append( "public static global::CK.Core.ConfigurationModelDescription ForInstance => " ).Append( forInstance! ).Append( ";" ).NewLine();
 
         var path = Path.Combine( TestHelper.TestProjectFolder, "bin", "Generated", $"CodeWriter{Guid.NewGuid():N}.dll" );
