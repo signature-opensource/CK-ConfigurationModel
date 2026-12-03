@@ -214,8 +214,8 @@ public class ConfigurationModelTests
         // The JSON Schema accepts it.
         var schema = ConfigurationModelSchema.ToJsonSchema( ConfigurationModelDescription.Get( typeof( RootModel ) ) );
         schema["properties"]!["Schemes"]!["properties"]![ConfigurationSectionExtension.DefaultsKey]!["x-ck-defaults"]!.GetValue<bool>().ShouldBeTrue();
-        // A dictionary of values has no sections below: no "Defaults".
-        schema["properties"]!["Lifetimes"]!["properties"].ShouldBeNull();
+        // A dictionary of values has no sections below: no "Defaults" (but it can be sealed).
+        schema["properties"]!["Lifetimes"]!["properties"]!.AsObject().Select( kv => kv.Key ).ShouldBe( [ConfigurationModelReader.SealedSectionKey] );
     }
 
     [Test]
