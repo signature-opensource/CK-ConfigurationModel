@@ -24,7 +24,7 @@ public class ConfigurationModelMarkdownTests
             | RpName | *(none)* *(default)* |
             | Timeout | `00:05:00` *(default)* |
 
-            """ );
+            """.ReplaceLineEndings( "\n" ) );
     }
 
     [Test]
